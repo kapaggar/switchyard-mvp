@@ -4,7 +4,7 @@ import { TOTP } from 'otpauth'
 import * as oidc from 'openid-client'
 import { forbidden } from './sink.ts'
 import { readFileSync } from 'node:fs'
-import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost } from './core.ts'
+import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost, hosted, db } from './core.ts'
 import type { User } from './core.ts'
 import { token, quota, requireIt, exact, digest } from './util.ts'
 const secure = cookieSecure
@@ -25,18 +25,47 @@ const params = '; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '')
 function lookup(req: any) {
   return digest(cookie(req, cookieName))
 }
-export function alive(s: any) {
-  const current = settings().users[s?.name]
-  return (
-    !!current &&
-    !current.disabled &&
-    s.exp > Date.now() &&
-    sessions.has(s.key) &&
-    s.auth === mac(JSON.stringify(current))
+async function loadSession(key: string) {
+  if (!hosted) return sessions.get(key) || null
+  const row = (await db.query('SELECT payload FROM console_sessions WHERE key=$1 AND exp > now()', [key])).rows[0]
+  return row?.payload || null
+}
+async function storeSession(key: string, s: any) {
+  if (!hosted) {
+    sessions.set(key, s)
+    return
+  }
+  await db.query(
+    'INSERT INTO console_sessions(key, payload, exp) VALUES ($1,$2::jsonb,to_timestamp($3/1000.0)) ON CONFLICT (key) DO UPDATE SET payload=EXCLUDED.payload, exp=EXCLUDED.exp',
+    [key, JSON.stringify(s), s.exp],
   )
 }
-export function session(req: any) {
-  const s = sessions.get(lookup(req))
+async function dropSession(key: string) {
+  if (!hosted) {
+    sessions.delete(key)
+    return
+  }
+  await db.query('DELETE FROM console_sessions WHERE key=$1', [key])
+}
+async function lastTotpStep(name: string) {
+  if (!hosted) return used.get(name) || 0
+  const row = (await db.query('SELECT coalesce(max(step),0)::bigint AS s FROM totp_consumed WHERE name=$1', [name]))
+    .rows[0]
+  return Number(row.s)
+}
+async function markTotpStep(name: string, step: number) {
+  if (!hosted) {
+    used.set(name, step)
+    return
+  }
+  await db.query('INSERT INTO totp_consumed(name, step) VALUES ($1,$2) ON CONFLICT DO NOTHING', [name, step])
+}
+export function alive(s: any) {
+  const current = settings().users[s?.name]
+  return !!current && !current.disabled && s.exp > Date.now() && s.auth === mac(JSON.stringify(current))
+}
+export async function session(req: any) {
+  const s = await loadSession(lookup(req))
   requireIt(s && alive(s), 401, 'sign_in')
   if (!['GET', 'HEAD'].includes(req.method))
     requireIt(
@@ -62,12 +91,16 @@ async function issue(req: any, res: any, name: string, subject?: string, expires
     exp: Math.min(Date.now() + 8 * 3600000, expires || Infinity),
   }
   await tx(s.ws, (c) => audit(c, s, 'session_started'))
-  sessions.delete(lookup(req))
-  sessions.set(key, s)
+  await dropSession(lookup(req))
+  await storeSession(key, s)
   res.header('set-cookie', cookieName + '=' + raw + params + '; Max-Age=28800')
 }
 const sweep = setInterval(() => {
   for (const store of [sessions, pending]) for (const [k, v] of store) if (v.exp < Date.now()) store.delete(k)
+  if (hosted)
+  void db
+    .query('DELETE FROM console_sessions WHERE exp <= now()')
+    .catch(() => {})
 }, 30000)
 sweep.unref()
 export function auth(app: any) {
@@ -103,22 +136,22 @@ export function auth(app: any) {
       u?.hash &&
         timingSafeEqual(actual, Buffer.from(u.hash, 'hex')) &&
         delta !== null &&
-        step > (used.get(name) || 0),
+        step > (await lastTotpStep(name)),
       401,
       'credentials',
     )
-    used.set(name, step)
+    await markTotpStep(name, step)
     await issue(req, res, name)
     return { ok: true }
   })
   app.post('/auth/logout', async (req, res) => {
-    const s = session(req)
-    sessions.delete(s.key)
+    const s = await session(req)
+    await dropSession(s.key)
     res.header('set-cookie', cookieName + '=' + params + '; Max-Age=0')
     return { ok: true }
   })
   app.get('/v1/session', async (req) => {
-    const s = session(req)
+    const s = await session(req)
     return {
       name: s.name,
       workspace: s.ws,

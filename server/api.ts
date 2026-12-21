@@ -89,7 +89,7 @@ export function api(app: any) {
       method,
       url: path,
       handler: async (req, res) => {
-        const u = session(req)
+        const u = await session(req)
         role(u, ...roles.split(' '))
         for (const param of Object.values(req.params)) requireIt(isId(param), 404, 'not_found')
         const result = await tx(u.ws, async (c) => {
@@ -230,7 +230,7 @@ export function api(app: any) {
     }
   })
   app.get(e + '/stream', async (req, res) => {
-    const u = session(req)
+    const u = await session(req)
     role(u, 'viewer')
     const eid = req.params.eid
     let cursor = Number(req.headers['last-event-id'] ?? req.query.after ?? 0)
@@ -322,7 +322,7 @@ export function api(app: any) {
     ).rows.map(draft)
   })
   app.post(e + '/suggestions', async (req, res) => {
-    const u = session(req)
+    const u = await session(req)
     role(u, 'editor')
     const b = req.body,
       eid = req.params.eid
@@ -543,7 +543,7 @@ export function api(app: any) {
   }))
   // A synthetic, fixed fixture can be sent from the one-time display. No caller-chosen network target.
   app.post(e + '/sample', async (req, res) => {
-    const u = session(req)
+    const u = await session(req)
     role(u, 'editor')
     const { route, fixture } = req.body
     requireIt(typeof route === 'string' && /^[A-Za-z0-9_-]{32}$/.test(route) && buildValid(fixture))
