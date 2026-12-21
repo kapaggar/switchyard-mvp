@@ -8,6 +8,7 @@ function bootReason(error: unknown) {
     return 'database_url_missing'
   if (message.includes('schema') && message.includes('ENOENT')) return 'schema_not_bundled'
   if (message.includes('Cannot find module') && message.includes('sql-bundle')) return 'schema_not_bundled'
+  if (message.includes('SyntaxError') || message.includes('Unexpected token')) return 'boot_failed'
   if (message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')) return 'database_connect_failed'
   if (message.includes('password authentication failed')) return 'database_auth_failed'
   return 'boot_failed'
