@@ -83,6 +83,8 @@ Hosted deviations from the private three-listener design:
 - The process binds `0.0.0.0` and reads `PORT`.
 - The QA sink stays on loopback and is not published.
 - Generated `private.json` and first-time enrollment are stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
-- Open `/setup` once after the first publish as the app owner, save the enrollment values, then close setup. Invited viewers cannot open that page.
+- Open `/setup` once after the first publish. The first verified Grok Build publisher claims setup. Save the generated usernames, passwords, authenticator seeds and setup token, then close setup. Later visits need that same publisher identity or the setup token.
+- Hosted console accounts use random usernames. The local pilot names `builder`, `reviewer`, `observer` and `other` are rejected on the hosted login form.
+- Hosted `/health` reports only `{ "ok": true }` and does not disclose recovery mode.
 
-This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. Keep the published app private. External webhook senders cannot complete Grok Build sign-in; use the console sample sender, or a Grok Build API key in `x-cursor-app-token` if a team admin allows keys. Use generated test events only.
+This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. A public Apps hostname can receive webhook traffic without a Grok Build sign-in. Console sign-in still uses the generated enrollment accounts. Use generated test events only.

@@ -3,13 +3,14 @@ import { NestFactory } from '@nestjs/core'
 import { Module } from '@nestjs/common'
 import { FastifyAdapter } from '@nestjs/platform-fastify'
 import { readFileSync, existsSync } from 'node:fs'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { api } from './api.ts'
 import { auth } from './auth.ts'
 import { workers } from './worker.ts'
 import { receiver } from './receive.ts'
 import { sinkServer } from './sink.ts'
-import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, originAllowed, noteHost, requestHost } from './core.ts'
-import { problem, requireIt, strictJSON } from './util.ts'
+import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, originAllowed, noteHost, requestHost, cookieSecure } from './core.ts'
+import { problem, quota, requireIt, strictJSON } from './util.ts'
 import { maintenance } from './maintenance.ts'
 import { accept } from './receive.ts'
 import { getIdentity } from '../cursor/identity.ts'
@@ -65,34 +66,89 @@ async function start() {
   app.get('/style.css', asset('style.css', 'text/css; charset=utf-8'))
   app.get('/health', async () => {
     await db.query('SELECT 1')
-    return { ok: true, recovery }
+    return hosted ? { ok: true } : { ok: true, recovery }
   })
   app.get('/favicon.svg', asset('favicon.svg', 'image/svg+xml'))
   if (hosted) {
-    const hostedOwnerUserId = 405443734
-    const requireSetupOwner = async (req: any, res: any) => {
-      const identity = await getIdentity(req)
-      requireIt(identity.verified && identity.kind === 'person', 401, 'sign_in')
-      if (env.CURSOR_APP_ID) requireIt(identity.userId === hostedOwnerUserId, 403, 'forbidden')
+    const setupLimit = quota(20, 0.2)
+    const cookieName = cookieSecure ? '__Host-setup' : 'setup-unlock'
+    const digest = (value: string) => createHash('sha256').update(value).digest()
+    const sameSecret = (left: string, right: string) =>
+      left.length > 0 && right.length > 0 && timingSafeEqual(digest(left), digest(right))
+    const cookie = (req: any, name: string) =>
+      String(req.headers.cookie || '')
+        .split(';')
+        .map((v) => v.trim())
+        .find((x) => x.startsWith(name + '='))
+        ?.slice(name.length + 1) || ''
+    const setupToken = () => {
+      try {
+        return readFileSync(dir + '/setup.token', 'utf8').trim()
+      } catch {
+        return ''
+      }
     }
+    const presentedToken = (req: any) =>
+      String(req.query?.token || req.headers['x-switchyard-setup'] || cookie(req, cookieName) || '')
+    const html = (value: string) => value.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)
+    const setupAllowed = async (req: any) => {
+      const identity = await getIdentity(req)
+      if (identity.verified && identity.kind === 'person' && identity.sub) {
+        const current = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]
+        if (current && !current.setup_owner) {
+          await db.query('UPDATE hosted_private SET setup_owner=$1 WHERE id=1 AND setup_owner IS NULL', [
+            identity.sub,
+          ])
+        }
+        const saved = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]
+        if (saved?.setup_owner === identity.sub) return true
+      }
+      if (
+        identity.verified &&
+        identity.kind === 'key' &&
+        identity.ownerUserId &&
+        (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]?.setup_owner ===
+          'user:' + identity.ownerUserId
+      )
+        return true
+      return sameSecret(presentedToken(req), setupToken())
+    }
+    const unlockPage = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Switchyard setup</title>
+<style>body{font:16px/1.4 sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem}label,input,button{display:block;margin:.6rem 0}input{width:100%;padding:.4rem}</style></head>
+<body><h1>Switchyard setup</h1>
+<p>Enrollment secrets stay closed until the publisher unlocks this page. Sign in with the Grok Build account that published the app, or enter the setup token from that first unlock.</p>
+<form method="get" action="/setup"><label>Setup token<input name="token" autocomplete="off" required></label><button>Unlock setup</button></form>
+</body></html>`
     app.get('/setup', async (req, res) => {
-      const open = existsSync(dir + '/setup.open')
-      requireIt(open, 404, 'not_found')
-      await requireSetupOwner(req, res)
+      requireIt(existsSync(dir + '/setup.open'), 404, 'not_found')
+      setupLimit(String(req.ip || 'setup'))
+      if (!(await setupAllowed(req))) {
+        res.type('text/html; charset=utf-8')
+        return unlockPage()
+      }
+      const token = presentedToken(req)
+      if (token && sameSecret(token, setupToken()))
+        res.header(
+          'set-cookie',
+          cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=1800' + (cookieSecure ? '; Secure' : ''),
+        )
       const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
       res.type('text/html; charset=utf-8')
       return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Switchyard setup</title>
 <style>body{font:16px/1.4 sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem}code,pre{background:#f4f4f4;padding:.2rem .4rem}pre{overflow:auto}</style></head>
 <body><h1>Switchyard first-time enrollment</h1>
 <p>This page is available only until you close setup. Save these credentials in a password manager. They are not written to application logs.</p>
-<pre>${JSON.stringify(enrollment, null, 2).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)}</pre>
+<p>Setup token for a later unlock, if this app is public and Grok Build cannot identify you:</p>
+<pre>${html(setupToken())}</pre>
+<pre>${html(JSON.stringify(enrollment, null, 2))}</pre>
 <p><a href="/setup/close">I saved these credentials. Close setup.</a></p>
-<p>Then open <a href="/">the console</a> and sign in. Use generated synthetic events only.</p>
+<p>Then open <a href="/">the console</a> and sign in with the generated usernames. Use generated synthetic events only.</p>
 </body></html>`
     })
     app.get('/setup/close', async (req, res) => {
       requireIt(existsSync(dir + '/setup.open'), 404, 'not_found')
-      await requireSetupOwner(req, res)
+      setupLimit(String(req.ip || 'setup'))
+      requireIt(await setupAllowed(req), 404, 'not_found')
       const { unlinkSync } = await import('node:fs')
       try {
         unlinkSync(dir + '/setup.open')
@@ -100,7 +156,14 @@ async function start() {
       try {
         unlinkSync(dir + '/enrollment.json')
       } catch {}
-      await db.query('UPDATE hosted_private SET setup_open=false WHERE id=1').catch(() => {})
+      try {
+        unlinkSync(dir + '/setup.token')
+      } catch {}
+      await db.query('UPDATE hosted_private SET setup_open=false, setup_token=NULL WHERE id=1').catch(() => {})
+      res.header(
+        'set-cookie',
+        cookieName + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' + (cookieSecure ? '; Secure' : ''),
+      )
       res.redirect('/')
     })
   }

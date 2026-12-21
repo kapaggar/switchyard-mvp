@@ -10,12 +10,21 @@ if (existsSync(dir + '/private.json')) {
   process.exit(0)
 }
 const rand = (n = 32) => randomBytes(n).toString('base64url')
-const profiles = [
-  ['builder', 'sandbox', 'viewer inspector editor operator'],
-  ['reviewer', 'sandbox', 'viewer reviewer'],
-  ['observer', 'sandbox', 'viewer'],
-  ['other', 'second', 'viewer inspector editor operator'],
-]
+const hosted = process.env.SWITCHYARD_HOST === 'apps'
+const account = () => 'u' + randomBytes(9).toString('hex')
+const profiles = hosted
+  ? [
+      [account(), 'sandbox', 'viewer inspector editor operator'],
+      [account(), 'sandbox', 'viewer reviewer'],
+      [account(), 'sandbox', 'viewer'],
+      [account(), 'second', 'viewer inspector editor operator'],
+    ]
+  : [
+      ['builder', 'sandbox', 'viewer inspector editor operator'],
+      ['reviewer', 'sandbox', 'viewer reviewer'],
+      ['observer', 'sandbox', 'viewer'],
+      ['other', 'second', 'viewer inspector editor operator'],
+    ]
 const users: any = {},
   spaces: any = {},
   creds: any = {}
