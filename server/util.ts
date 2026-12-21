@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { workflowContracts } from './contracts-bundle.ts'
 export const id = () => randomUUID()
 export const token = (n = 24) => randomBytes(n).toString('base64url')
 export const digest = (v: string | Buffer) => createHash('sha256').update(v).digest('hex')
@@ -24,8 +25,11 @@ export function exact(obj: any, keys: string[], optional: string[] = []) {
       keys.every((k) => Object.hasOwn(obj, k)),
   )
 }
-export const read = (name: string) =>
-  JSON.parse(readFileSync('contracts/design/workflows/' + name + '.json', 'utf8'))
+export const read = (name: string) => {
+  const bundled = workflowContracts[name]
+  if (bundled !== undefined) return bundled
+  return JSON.parse(readFileSync('contracts/design/workflows/' + name + '.json', 'utf8'))
+}
 export const slug = (s: any) => typeof s === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(s)
 export function stable(o: any): string {
   return Array.isArray(o)
