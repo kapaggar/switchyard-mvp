@@ -4,7 +4,9 @@
   "rewrites": [{ "source": "/(.*)", "destination": "/api/server" }],
   "functions": {
     "api/server.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "memory": 1024
     }
-  }
+  },
+  "installCommand": "npm ci --ignore-scripts --no-audit --no-fund"
 }
