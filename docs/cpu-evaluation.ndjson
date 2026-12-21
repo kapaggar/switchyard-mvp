@@ -1,0 +1,13 @@
+{"stage":"integration","signal":"assertion","expected":"test","trials":17,"matches":17}
+{"stage":"package","signal":"timeout","expected":"unknown","trials":17,"matches":17}
+{"stage":"unit","signal":"runner_offline","expected":"infra","trials":17,"matches":17}
+{"stage":"integration","signal":"other","expected":"unknown","trials":17,"matches":17}
+{"stage":"package","signal":"assertion","expected":"test","trials":17,"matches":17}
+{"stage":"unit","signal":"timeout","expected":"unknown","trials":17,"matches":17}
+{"stage":"integration","signal":"runner_offline","expected":"infra","trials":17,"matches":17}
+{"stage":"package","signal":"other","expected":"unknown","trials":17,"matches":17}
+{"stage":"unit","signal":"assertion","expected":"test","trials":16,"matches":16}
+{"stage":"integration","signal":"timeout","expected":"unknown","trials":16,"matches":16}
+{"stage":"package","signal":"runner_offline","expected":"infra","trials":16,"matches":16}
+{"stage":"unit","signal":"other","expected":"unknown","trials":16,"matches":16}
+{"mode":"cpu","profile":"cpu-v1","correct":50,"rejected":0,"labels":200,"invalid":0,"pairsPassing":12,"author_p95_ms":10.125,"classification_p95_ms":0.072}

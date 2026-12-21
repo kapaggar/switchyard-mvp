@@ -1,0 +1,101 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { spawn, execFileSync } from 'node:child_process'
+import { Client } from 'pg'
+
+process.umask(0o077)
+process.env.SWITCHYARD_HOST = 'apps'
+process.env.MODEL_MODE ||= 'cpu'
+process.env.STATE_DIR ||= resolve('/tmp/switchyard-hosted')
+process.env.CONSOLE_PORT ||= process.env.PORT || '8080'
+process.env.SINK_PORT ||= '18083'
+
+const dir = resolve(process.env.STATE_DIR)
+const ownerUrl = process.env.OWNER_DATABASE_URL || process.env.DATABASE_URL || ''
+if (!ownerUrl) throw Error('DATABASE_URL is required for the hosted profile.')
+if (!process.env.PORT && !process.env.CONSOLE_PORT) throw Error('PORT is required for the hosted profile.')
+
+mkdirSync(dir, { recursive: true, mode: 0o700 })
+
+function ssl(url: string) {
+  return /sslmode=require|neon\.tech|amazonaws\.com/.test(url) ? { rejectUnauthorized: false } : undefined
+}
+
+async function owner() {
+  const db = new Client({ connectionString: ownerUrl, ssl: ssl(ownerUrl) })
+  await db.connect()
+  return db
+}
+
+function writeSecret(name: string, value: unknown) {
+  writeFileSync(dir + '/' + name, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 })
+}
+
+const db = await owner()
+try {
+  await db.query(`CREATE TABLE IF NOT EXISTS hosted_private (
+    id int PRIMARY KEY CHECK (id = 1),
+    payload jsonb NOT NULL,
+    enrollment jsonb NOT NULL,
+    setup_open boolean NOT NULL DEFAULT true
+  )`)
+  const saved = (await db.query('SELECT payload, enrollment, setup_open FROM hosted_private WHERE id=1')).rows[0]
+  if (saved) {
+    writeSecret('private.json', saved.payload)
+    if (saved.setup_open) {
+      writeSecret('enrollment.json', saved.enrollment)
+      writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
+    }
+  } else {
+    execFileSync(process.execPath, ['scripts/init.ts'], { stdio: 'inherit' })
+    const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
+    const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
+    await db.query(
+      'INSERT INTO hosted_private(id, payload, enrollment, setup_open) VALUES (1, $1::jsonb, $2::jsonb, true)',
+      [JSON.stringify(payload), JSON.stringify(enrollment)],
+    )
+    writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
+  }
+
+  const cfg = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
+  if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
+  const role = (await db.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0]
+  let appUrl = ownerUrl
+  try {
+    if (!(await db.query("SELECT FROM pg_roles WHERE rolname='switchyard'")).rowCount) {
+      await db.query("CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
+    } else {
+      await db.query("ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
+    }
+    await db.query(readFileSync('server/schema.sql', 'utf8'))
+    const rewritten = new URL(ownerUrl)
+    rewritten.username = 'switchyard'
+    rewritten.password = cfg.appDatabase
+    appUrl = rewritten.toString()
+  } catch (e: any) {
+    if (role?.rolsuper || role?.rolbypassrls) throw e
+    const me = (await db.query('SELECT current_user AS name')).rows[0].name
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) throw Error('Unsupported database role name')
+    await db.query(readFileSync('server/schema.sql', 'utf8').replaceAll(' TO switchyard', ' TO ' + me))
+    appUrl = ownerUrl
+  }
+  try {
+    await db.query('GRANT SELECT, UPDATE ON hosted_private TO switchyard')
+  } catch {
+    const me = (await db.query('SELECT current_user AS name')).rows[0].name
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) await db.query('GRANT SELECT, UPDATE ON hosted_private TO ' + me)
+  }
+  await db.query('UPDATE hosted_private SET setup_open=$1 WHERE id=1', [existsSync(dir + '/setup.open')])
+  process.env.DATABASE_URL = appUrl
+} finally {
+  await db.end()
+}
+
+if (!existsSync('public/app.js')) execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'inherit' })
+
+const child = spawn(process.execPath, ['server/main.ts'], {
+  stdio: 'inherit',
+  env: { ...process.env, SWITCHYARD_HOST: 'apps', DATABASE_URL: process.env.DATABASE_URL },
+})
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig))
+process.exitCode = await new Promise<number>((resolve) => child.on('exit', (n) => resolve(n ?? 1)))

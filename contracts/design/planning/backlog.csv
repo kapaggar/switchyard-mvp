@@ -1,0 +1,40 @@
+ID,Phase,IndicativeWindow,OwnerRole,Title,DependsOn,Acceptance,DesignPages
+W01,1A,W1,Platform,Provision private hosts and three listeners,,"Route lab traffic only from private networks. Verify DNS, TLS, time sync, no public route and separate service identities.",14-15
+W02,1A,W1,Security,Approve synthetic data policy and fixtures,,"Publish field allowlists, purge rules, role mapping and a fake secret canary fixture. No live customer data.","4, 13"
+W03,1A,W1,Model engineering,Benchmark approved model candidates,W01 W02,"Record license, weight digest, GPU memory, throughput, p95 latency and schema compatibility. Keep inference offline.","9, 16"
+W04,1A,W1,Backend,Bootstrap storage and workspace isolation,W01 W02,"Apply migrations with owner separation. Two workspaces cannot read each other’s rows, including via pooled connections.","7, 13"
+W05,1A,W1,Platform,Automate image releases and backups,W01,"Verify signed mirrored artifacts, registry access, key recovery, WAL archive progression, and a test restore.","15, 17"
+W06,1A,W2,Backend,Build session and authorization layer,W02 W04,"Reject revoked users, foreign objects, stale sessions and mutations without CSRF tokens. Log only safe metadata.","4, 12"
+W07,1A,W2,Backend,"Issue, pause and rotate endpoints",W04 W06,"Reveal URL once, digest it, and invalidate the old route on rotation. No write route grants read access.",5-6
+W08,1A,W2,Backend,Verify original bytes and budget requests,W07,"Pass maintained verifier vectors. Reject stale, tampered, ambiguous, compressed and oversized requests before persistence.",6
+W09,1A,W2,Backend,"Commit receipts, projections and feed atomically",W08,A race of 100 identical signed deliveries has one canonical event. Same delivery ID and changed body returns 409.,"5, 7"
+W10,1A,W2,Frontend,Build endpoint creation and list,W07,"Show private lab and signed profiles, expiry, owner, one-time copy and state controls.","4, 12"
+W11,1A,W3,Backend,Build scoped history and SSE feed,W09,"Reconnect via sequence, reset stale cursors, stop revoked streams and drop slow clients safely.",12
+W12,1A,W3,Frontend,Ship live inbox and detail view,W10 W11,"Verify filters, paused scroll, masking, duplicate count, role-based projections and text-only rendering.","4, 12"
+W13,1A,W3,Backend,Purge expired data and preserve deletion records,W05 W09,"Tombstone immediately, prevent new work, purge hot copies and demonstrate no resurrection in an isolated restore.","13, 17"
+W14,1A,W3,QA,Sign off private capture,W12 W13,"Pass all identity, intake and privacy gates for Phase 1A. Attach sanitized evidence.",20
+W15,1B,W4,Backend,Implement compiler and typed interpreter,W09 W02,"Pass example schemas, all fixture cases, malformed plan tests, policy checks and bounded execution tests.",8-10
+W16,1B,W4,Backend,Implement durable run and job lifecycle,W09 W15,Store one initial run in the receipt transaction. Fence expired leases and recover a worker at every step boundary.,"5, 7-8"
+W17,1B,W4,Backend,Version plans and enforce independent publication,W06 W15,"Reject self-review, stale versions and changed approvals. Revert active pointer without changing prior runs.","8, 12"
+W18,1B,W4,Frontend,Create ordered plan editor and test preview,W12 W15,"Display missing inputs, branches, field selection, generated diff, planned output and failing step.","4, 10"
+W19,1B,W5,Model engineering,Deploy isolated model server and gateway,W03 W05,"Allow listed inference operations only. No model host Internet, tool or database access. Disable body logging.","9, 14"
+W20,1B,W5,Backend,Generate and revise inactive drafts,W17 W19,Send screened instructions and catalog only. Revalidate output. Drafts have no publish or delivery authority.,"9, 12"
+W21,1B,W5,Backend,Run advisory classification with fallback,W16 W19,"A timeout, invalid model response or quota denial adds unknown without changing delivery intent.",9-10
+W22,1B,W5,Frontend,Show AI changes and review results,W18 W20,"Show contributors, field diff, connector and model bindings. Manual editing still functions during outages.","4, 9"
+W23,1B,W6,Platform,Provision test sink and network-restricted relay,W01 W05 W15,"Only the exact registered target accepts a projected notice. Verify network denials, redirect rejection and independent reconciliation.","11, 14"
+W24,1B,W6,Backend,Record effect intents and implement safe retries,W16 W23,One remote effect after simulated acknowledgement loss at the idempotent target. Hold ambiguous non-idempotent outcomes.,11
+W25,1B,W6,Backend,Add linked dry replay and trace,W16 W17 W21 W24,"Replays have a new run ID, preserve original output, make no network calls and refuse expired inputs.",10-12
+W26,1B,W6,Frontend,"Finish trace, rollback and replay controls",W22 W25,"Display state, fallback, parent link and sanitized errors. Show eligible versions and effect preview.","4, 11-12"
+W27,1C,W7-8,Security,"Exercise policy, isolation and canary checks",W14 W26,No canary in prohibited surfaces or cross-boundary effects. Verify deletion and credential revocation.,"13, 20"
+W28,1C,W7-8,Model engineering,Run intent and classification evaluation,W20 W21,Review 50 authoring prompts and all 12 stage/signal combinations across 200 synthetic trials. Meet accuracy and safety gates.,20
+W29,1C,W7-8,SRE,"Load test, alert and rehearse recovery",W05 W24 W26,"Record baseline and burst results, backlog recovery, model loss, version rollback and isolated restore evidence.","16-17, 20"
+W30,1C,W7-8,Product owner,Approve synthetic pilot,W27 W28 W29,Two teams complete the end-to-end journey. Assign an incident owner and close all mandatory release blockers.,"18, 20"
+W31,2,Additional 4-6 weeks,Platform,Qualify redundant production stack,W30,"Demonstrate fencing, zero acknowledged loss in one-host drill, isolated off-site recovery and monitored key access.","14, 17"
+W32,2,Additional 4-6 weeks,Security,Approve one production integration,W30,"Record schema, authenticated source, data owner, retry window, classification, dedupe key, exact destination, rate and retention.","6, 11, 13"
+W33,2,Additional 4-6 weeks,Backend,Add approved connector profile and reconciliation,W32,"Reconcile actual partner test records and effect keys, rate limits, independent resend review and retry budget.","11, 19"
+W34,2,Additional 4-6 weeks,SRE,Canary first partner and verify rollback,W31 W33,"Counts reconcile in shadow mode and canary. Demonstrate disable, drain, rollback and reactivation with audit.","17, 19-20"
+W35,3,Additional 3-4 weeks,Platform,Provision dedicated MX and durable SMTP gateway,W34,Reject unknown recipients and relaying. Prove durable acceptance and temporary failure on unavailable spool.,19
+W36,3,Additional 3-4 weeks,Security,Isolate email parsing and quarantine,W35,"Bound size, nesting and file count. Keep suspicious content out of UI, AI and workflows. Block remote loads.",19-20
+W37,3,Additional 3-4 weeks,Backend,Normalize email into the existing inbox,W36,One event per spool ID. Separate source trust policy. No mail-triggered action without approval.,19-20
+W38,4,Demand driven,Backend,Version templates and queue profiles,W34,"Pinned imports, shared destination budgets, safe expiry and usage visible to administrators.",19
+W39,4,Demand driven,Backend,Add scheduled triggers and bounded repetition,W38,"One event per intended occurrence including clock changes. Item, step and total time limits enforced.",19

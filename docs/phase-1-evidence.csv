@@ -1,0 +1,31 @@
+ID,Phase,Owner,State,Local evidence,Next gate
+W01,1A,Platform,Site pending,Three ingress sockets bound to loopback and wrong profiles rejected. systemd unit parses.,Install distinct private DNS and TLS boundaries. Verify firewall clock and service identities.
+W02,1A,Security,Review pending,Strict synthetic allowlists and credential canary in tests/integration.ts.,Approve field policy and allowable fixture set.
+W03,1A,Model engineering,Site pending,CPU intent and label evaluation with 12 input pairs. No remote fallback.,Measure approved weight license digest GPU capacity and latency on site.
+W04,1A,Backend,Verified locally,Owner migrations and forced RLS with two workspaces and pooled connections.,Review separation of bootstrap credentials from runtime access on site.
+W05,1A,Platform,Partial,Lockfile and npm CycloneDX inventory. Encrypted physical backup and restore tested.,Mirror and sign site release. Verify independent key recovery and archive policy. WAL is not configured.
+W06,1A,Backend,Verified locally,Password plus TOTP sessions. Role and CSRF rejection. Revocation stops live streams.,Bind real OIDC provider and test MFA claims and upstream deprovisioning.
+W07,1A,Backend,Verified locally,One-time token issuance and digest lookup. Pause resume rotate and expiry tests.,Check proxy and monitoring logs contain no paths.
+W08,1A,Backend,Verified locally,Standard Webhooks library on bytes. Stale signatures bad signatures duplicate JSON oversized and compressed cases.,Run independent producer vectors and proxy framing tests.
+W09,1A,Backend,Verified locally,Atomic receipt feed and initial run. One canonical receipt under 100 retries. Conflict returns 409.,Recheck under target storage load.
+W10,1A,Frontend,Verified locally,Chromium creates signed route and tests one-time sender and rotation. Lab API exercised.,Walk through both profiles with pilot operators.
+W11,1A,Backend,Verified locally,Sequence resume reset live revocation and cursor pagination verified.,Test slow browsers and disconnects at the actual reverse proxy.
+W12,1A,Frontend,Verified locally,Live browser inspector and trace. API verifies safe preview restricted projection and pagination.,Review usability of freeze filters and accessibility with pilot users.
+W13,1A,Backend,Verified locally,Post-snapshot deletion replayed. Corrupt archive rejected. Restored service remains isolated.,Replicate marker journal independently and prove retention under realistic load.
+W14,1A,QA,Review pending,Private capture regression tests passed.,QA and security must review site ingress and privacy evidence.
+W15,1B,Backend,Verified locally,Seven operation compiler. Eleven fixture decisions and twelve negative plans.,Repeat contract tests on any schema change.
+W16,1B,Backend,Verified locally,Worker process killed before dispatch and after lost acknowledgement. Fencing and recovery passed.,Repeat at each operational checkpoint on target hardware.
+W17,1B,Backend,Verified locally,Contributor denial despite dual roles. Stale revision and stale endpoint rejection. Version rollback verified.,Exercise real independent identities through SSO.
+W18,1B,Frontend,Verified locally,Ordered steps toggles JSON editor version comparison and simulated projected notice.,Collect pilot feedback on manual editing and errors.
+W19,1B,Model engineering,Site pending,Local mutual TLS protocol fixture tests address restrictions redirect and timeout handling.,Install private model host with egress denial no request logging and mTLS.
+W20,1B,Backend,Verified locally,Initial and revised offline suggestions. Unsupported intent screening and independent compilation.,Test real model against safety and acceptance corpus.
+W21,1B,Backend,Verified locally,Model outage becomes unknown plus warning. Delivery remains constrained.,Validate gateway quota isolation and p95 with site model.
+W22,1B,Frontend,Verified locally,Contributors profile policy connector and diff shown. Two browser contexts tested.,Run manual-only flow with pilot reviewers.
+W23,1B,Platform,Partial,Single loopback QA destination with authenticated idempotent receiver. Revocation tested.,Separate service identities and verify network enforcement before shared use.
+W24,1B,Backend,Verified locally,Lost acknowledgement yields safe retry and one sink file. Unsupported destinations rejected.,Keep non-idempotent delivery disabled. No remote reconciliation service is included.
+W25,1B,Backend,Verified locally,Linked dry-run replay retains parent trace and does not change sink count.,Verify retention expiry and reconciliation with operators.
+W26,1B,Frontend,Verified locally,Live trace replay parent display operations and activation controls. Rollback tested over API.,Perform operator-led rollback exercise.
+W27,1C,Security,Partial,Canary restricted projection and database log check plus session isolation and erasure.,Inspect full site proxy telemetry model and backup chain with synthetic markers.
+W28,1C,Model engineering,Review pending,CPU profile matched 50 scripted cases and 200 repeated classifications across 12 pairs.,Independent human review and validation on each intended model remain open.
+W29,1C,SRE,Partial,Short load test passed after optimization. Process loss model outage version rollback and encrypted recovery exercised.,Run 65-minute soak and site restore. Verify monitoring routes and alarms.
+W30,1C,Product owner,Review pending,Reproducible local two-role browser journey and documented runbook.,Two teams and designated service security and incident owners must approve.

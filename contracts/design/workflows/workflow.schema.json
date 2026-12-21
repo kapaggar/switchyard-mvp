@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase 1 workflow draft",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "workflow.v1"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "validate"
+              },
+              "schema": {
+                "const": "build_v1"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "schema"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "select"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "kind",
+                    "stage",
+                    "signal"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 3,
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "fields"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "when"
+              },
+              "field": {
+                "type": "string",
+                "enum": [
+                  "kind",
+                  "stage",
+                  "signal"
+                ]
+              },
+              "equals": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "on_false": {
+                "const": "stop"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "field",
+              "equals",
+              "on_false"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "classify"
+              },
+              "profile": {
+                "const": "build_triage_v1"
+              },
+              "inputs": {
+                "const": [
+                  "stage",
+                  "signal"
+                ]
+              },
+              "fallback": {
+                "const": "unknown"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "profile",
+              "inputs",
+              "fallback"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "tag"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "kind",
+                  "stage",
+                  "signal",
+                  "label"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "source"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "send"
+              },
+              "destination": {
+                "const": "qa_sink"
+              },
+              "template": {
+                "const": "build_notice_v1"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "destination",
+              "template"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "op": {
+                "const": "stop"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op"
+            ]
+          }
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 7
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "name",
+    "steps"
+  ]
+}

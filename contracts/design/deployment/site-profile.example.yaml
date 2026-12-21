@@ -1,0 +1,115 @@
+# Design inputs only. Use a configuration schema and validate all bindings before enabling a real service.
+revision: 1
+environment: synthetic-pilot
+network:
+  public_ingress: false
+  default_egress: deny
+  virtual_hosts:
+    signed:
+      name: hooks.example.com
+      route: "/h/{token}"
+      methods: [POST]
+      require_profile: standard-v1
+      upstream_tls_port: 8443
+    lab:
+      name: lab.corp.example.com
+      route: "/lab/{token}"
+      methods: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+      require_profile: lab
+      private_only: true
+      upstream_tls_port: 8443
+      allow_workflows: false
+    console:
+      name: console.corp.example.com
+      private_only: true
+      upstream_tls_port: 8444
+      session: oidc-mfa
+  ports:
+    model_gateway_mtls: 9443
+    relay_mtls: 9444
+    postgres_tls: 5432
+  proxy:
+    log_path: false
+    log_query: false
+    log_headers: false
+    log_body: false
+    buffer_sse: false
+    permit_unknown_hosts: false
+ingress:
+  route_random_bytes: 24
+  max_body_bytes: 1048576
+  max_header_bytes: 16384
+  max_read_seconds: 5
+  allowed_content_encodings: [identity]
+  max_json_depth: 32
+  allow_duplicate_json_keys: false
+  standard_v1_skew_seconds: 300
+  ack_default: 202
+  ack_allowed: [200, 202, 204]
+  endpoint_rps: 25
+  endpoint_burst: 50
+  workspace_rps: 100
+  workspace_bytes_per_second: 10485760
+storage:
+  default_capture: metadata
+  synthetic_preview_max_bytes: 8192
+  live_projection: build_v1
+  original_body_retained: false
+  credential_headers_retained: false
+  projected_values_hours: 24
+  metadata_days: 7
+  delivery_dedupe_days: 7
+  feed_minutes: 60
+  purge_sla_minutes: 60
+  backup_days: 14
+  deletion_markers_days: 30
+  audit_days: 365
+execution:
+  allowed_operations: [validate, select, when, classify, tag, send, stop]
+  max_steps: 7
+  allow_user_code: false
+  require_independent_review: true
+  replay_modes: [dry_run]
+  lanes: [normal, ai, delivery]
+  lease_seconds: 30
+  renew_seconds: 10
+  deadline_seconds: 3600
+  retry_seconds_before_jitter: [5, 30, 120, 600]
+model:
+  provider: on-premises
+  external_fallback: false
+  tools_enabled: false
+  log_inputs_or_outputs: false
+  allow_remote_code: false
+  author:
+    timeout_seconds: 30
+    max_input_tokens: 4096
+    max_output_tokens: 1024
+    publish: false
+  classify:
+    profile: build_triage_v1
+    fields: [stage, signal]
+    timeout_including_queue_seconds: 5
+    max_input_tokens: 256
+    max_output_tokens: 32
+    fallback: unknown
+    can_control_delivery: false
+relay:
+  redirects: false
+  forward_incoming_headers: false
+  connect_timeout_seconds: 2
+  total_timeout_seconds: 5
+  response_limit_bytes: 16384
+  destinations:
+    qa_sink:
+      method: POST
+      tls_host: sink.corp.example.com
+      tls_port: 443
+      path: /v1/build-notices
+      template: build_notice_v1
+      fields: [kind, stage]
+      require_idempotency: true
+      # Fail closed until approved network and credential aliases are bound by the operator.
+      approved_addresses: []
+      credential_alias: null
+      enabled: false

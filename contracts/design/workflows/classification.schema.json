@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Classifier result",
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "enum": [
+        "infra",
+        "test",
+        "unknown"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "label"
+  ]
+}

@@ -1,0 +1,2426 @@
+openapi: 3.1.1
+info:
+  title: On-premises webhook and workflow service
+  version: 0.1.0
+  description: Proposed first-release HTTP contracts. Reserved domains, local sessions and synthetic inputs.
+    OIDC login, health, key management and operator-only infrastructure are outside this file.
+servers:
+- url: https://console.corp.example.com
+security:
+- session: []
+paths:
+  /h/{token}:
+    post:
+      servers:
+      - url: https://hooks.example.com
+      operationId: capturePost
+      summary: Receive POST delivery
+      description: Standard Webhooks v1 signed POST only. An approved route, fresh timestamp, stable ID
+        and valid signature over unmodified bytes are mandatory. Hard limit 1 MiB. The build profile accepts
+        JSON only.
+      security:
+      - standardSignature: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      - in: header
+        name: webhook-id
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+        required: true
+        description: Required on every signed endpoint.
+      - in: header
+        name: webhook-timestamp
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+        required: true
+        description: Required on every signed endpoint.
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+          text/plain:
+            schema:
+              type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+          application/octet-stream:
+            schema: {}
+  /lab/{token}:
+    post:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCapturePost
+      summary: Receive POST delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+          text/plain:
+            schema:
+              type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+          application/octet-stream:
+            schema: {}
+    get:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCaptureGet
+      summary: Receive GET delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+    put:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCapturePut
+      summary: Receive PUT delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+          text/plain:
+            schema:
+              type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+          application/octet-stream:
+            schema: {}
+    patch:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCapturePatch
+      summary: Receive PATCH delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+          text/plain:
+            schema:
+              type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+          application/octet-stream:
+            schema: {}
+    delete:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCaptureDelete
+      summary: Receive DELETE delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+          text/plain:
+            schema:
+              type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+          application/octet-stream:
+            schema: {}
+    head:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCaptureHead
+      summary: Receive HEAD delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+    options:
+      servers:
+      - url: https://lab.corp.example.com
+      operationId: labCaptureOptions
+      summary: Receive OPTIONS delivery
+      description: Isolated private listener and lab profile only. Reject signed route IDs. No workflow,
+        AI or outgoing action. Enforce the same 1 MiB body ceiling. HEAD returns 204.
+      security: []
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{32}$
+        required: true
+      responses:
+        '204':
+          description: Accepted with no body
+        '400':
+          description: Invalid framing
+        '401':
+          description: Authentication failed
+        '404':
+          description: Unavailable endpoint
+        '405':
+          description: Method disallowed
+        '409':
+          description: Delivery ID conflict
+        '413':
+          description: Body too large
+        '415':
+          description: Encoding or medium disallowed
+        '429':
+          description: Quota exceeded
+        '503':
+          description: Persistence unavailable or commit outcome unknown
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '202':
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+  /v1/endpoints:
+    post:
+      operationId: createEndpoint
+      summary: Editor creates a private endpoint
+      description: An active session and a current role in the bound workspace are required. Editor creates
+        a private endpoint. Public exposure requires a separate operator gate. Lab routes are never published.
+      parameters:
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedEndpoint'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewEndpoint'
+    get:
+      operationId: listEndpoints
+      summary: List authorized endpoints without delivery URLs
+      description: An active session and a current role in the bound workspace are required. List authorized
+        endpoints without delivery URLs.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Endpoint'
+                minItems: 0
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}:
+    get:
+      operationId: getEndpoint
+      summary: Read endpoint configuration with current revision
+      description: An active session and a current role in the bound workspace are required. Read endpoint
+        configuration with current revision.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Endpoint'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+    patch:
+      operationId: setActive
+      summary: Operator pauses or resumes collection
+      description: An active session and a current role in the bound workspace are required. Operator
+        pauses or resumes collection. Disable also blocks pending delivery.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Endpoint'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active:
+                  type: boolean
+              additionalProperties: false
+              required:
+              - active
+  /v1/endpoints/{endpoint_id}/rotate:
+    post:
+      operationId: rotateRoute
+      summary: Operator replaces the write route immediately
+      description: An active session and a current role in the bound workspace are required. Operator
+        replaces the write route immediately. Rotate verification keys separately.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedEndpoint'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}/events:
+    get:
+      operationId: listEvents
+      summary: Viewer lists newest events and a snapshot feed cursor
+      description: An active session and a current role in the bound workspace are required. Viewer lists
+        newest events and a snapshot feed cursor. Use the opaque cursor for older results.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: cursor
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+        required: false
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        required: false
+      - in: query
+        name: since
+        schema:
+          type: string
+          format: date-time
+        required: false
+      - in: query
+        name: outcome
+        schema:
+          type: string
+          enum:
+          - captured
+          - queued
+          - invalid_input
+          - quarantined
+          - duplicate
+        required: false
+      - in: query
+        name: label
+        schema:
+          type: string
+          enum:
+          - infra
+          - test
+          - unknown
+        required: false
+        description: Requires inspection rights. Can filter only on retained labels.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}/stream:
+    get:
+      operationId: streamChanges
+      summary: Subscribe to metadata changes
+      description: An active session and a current role in the bound workspace are required. Subscribe
+        to metadata changes. Last-Event-ID overrides after. Send reset if outside the retained feed window.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: after
+        schema:
+          type: integer
+          minimum: 0
+        required: false
+      - in: header
+        name: Last-Event-ID
+        schema:
+          type: integer
+          minimum: 0
+        required: false
+      responses:
+        '200':
+          description: SSE with endpoint sequence ID, type and opaque resource ID. No body data.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/events/{event_id}:
+    get:
+      operationId: getEvent
+      summary: Viewer reads metadata
+      description: An active session and a current role in the bound workspace are required. Viewer reads
+        metadata. Only authorized inspectors receive an eligible projection. Always audit projection access.
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+    delete:
+      operationId: eraseEvent
+      summary: Operator tombstones event and cancels pending work before purge
+      description: An active session and a current role in the bound workspace are required. Operator
+        tombstones event and cancels pending work before purge. Retain the minimal deduplication marker.
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}/drafts:
+    post:
+      operationId: createDraft
+      summary: Editor creates a typed, inactive draft on a signed build endpoint
+      description: An active session and a current role in the bound workspace are required. Editor creates
+        a typed, inactive draft on a signed build endpoint.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Workflow'
+    get:
+      operationId: listDrafts
+      summary: Editor or reviewer lists work in progress for this endpoint
+      description: An active session and a current role in the bound workspace are required. Editor or
+        reviewer lists work in progress for this endpoint.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Draft'
+                minItems: 0
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}/suggestions:
+    post:
+      operationId: generateDraft
+      summary: Editor requests a new inactive draft from the local model
+      description: An active session and a current role in the bound workspace are required. Editor requests
+        a new inactive draft from the local model. To revise a draft supply its ID and revision together.
+        Reject unapproved input or generated plans.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+  /v1/drafts/{draft_id}:
+    get:
+      operationId: getDraft
+      summary: Read an authorized draft including the current revision
+      description: An active session and a current role in the bound workspace are required. Read an authorized
+        draft including the current revision.
+      parameters:
+      - in: path
+        name: draft_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+    put:
+      operationId: replaceDraft
+      summary: Editor updates an inactive draft and invalidates previous checks
+      description: An active session and a current role in the bound workspace are required. Editor updates
+        an inactive draft and invalidates previous checks.
+      parameters:
+      - in: path
+        name: draft_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Workflow'
+  /v1/drafts/{draft_id}/simulate:
+    post:
+      operationId: simulateDraft
+      summary: Editor tests a synthetic fixture with no external effects
+      description: An active session and a current role in the bound workspace are required. Editor tests
+        a synthetic fixture with no external effects. Return a digest bound to the tested revision and
+        policy.
+      parameters:
+      - in: path
+        name: draft_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preview'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Simulation'
+  /v1/drafts/{draft_id}/publish:
+    post:
+      operationId: publishDraft
+      summary: Independent reviewer publishes the exact tested plan
+      description: An active session and a current role in the bound workspace are required. Independent
+        reviewer publishes the exact tested plan. Verify suite, digest, endpoint revision, policy and
+        author separation.
+      parameters:
+      - in: path
+        name: draft_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                test_digest:
+                  type: string
+                  pattern: ^[a-f0-9]{64}$
+                endpoint_revision:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+              required:
+              - test_digest
+              - endpoint_revision
+  /v1/endpoints/{endpoint_id}/activate:
+    post:
+      operationId: activateVersion
+      summary: Reviewer selects an existing approved version after rechecking current policy
+      description: An active session and a current role in the bound workspace are required. Reviewer
+        selects an existing approved version after rechecking current policy. Existing runs stay pinned.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: If-Match
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 80
+        required: true
+        description: Quoted current revision. Reject stale revisions with 412.
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version_id:
+                  type: string
+                  format: uuid
+              additionalProperties: false
+              required:
+              - version_id
+  /v1/runs/{run_id}:
+    get:
+      operationId: readRun
+      summary: Viewer inspects a redacted run trace
+      description: An active session and a current role in the bound workspace are required. Viewer inspects
+        a redacted run trace.
+      parameters:
+      - in: path
+        name: run_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/events/{event_id}/replays:
+    post:
+      operationId: simulateReplay
+      summary: Operator starts a linked simulation with no delivery
+      description: An active session and a current role in the bound workspace are required. Operator
+        starts a linked simulation with no delivery. Require a retained compatible projection. Return
+        410 after expiry.
+      parameters:
+      - in: path
+        name: event_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: header
+        name: X-CSRF-Token
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+        required: true
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Replay'
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getJob
+      summary: Operator reads purge status
+      description: An active session and a current role in the bound workspace are required. Operator
+        reads purge status.
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id:
+                    type: string
+                    format: uuid
+                  state:
+                    type: string
+                    enum:
+                    - ready
+                    - running
+                    - complete
+                    - failed
+                additionalProperties: false
+                required:
+                - job_id
+                - state
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+  /v1/endpoints/{endpoint_id}/versions:
+    get:
+      operationId: listVersions
+      summary: Reviewer lists approved versions for comparison or reactivation
+      description: An active session and a current role in the bound workspace are required. Reviewer
+        lists approved versions for comparison or reactivation.
+      parameters:
+      - in: path
+        name: endpoint_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Version'
+                minItems: 0
+        default:
+          description: Access, validation, precondition or availability failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/e401'
+        '403':
+          $ref: '#/components/responses/e403'
+        '404':
+          $ref: '#/components/responses/e404'
+        '409':
+          $ref: '#/components/responses/e409'
+        '410':
+          $ref: '#/components/responses/e410'
+        '412':
+          $ref: '#/components/responses/e412'
+        '422':
+          $ref: '#/components/responses/e422'
+        '429':
+          $ref: '#/components/responses/e429'
+        '503':
+          $ref: '#/components/responses/e503'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-console
+    standardSignature:
+      type: apiKey
+      in: header
+      name: webhook-signature
+      description: Standard Webhooks v1. Validate message ID, timestamp and exact body per spec using
+        the endpoint key.
+  schemas:
+    Problem:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        trace_id:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - trace_id
+    NewEndpoint:
+      type: object
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        purpose:
+          type: string
+          enum:
+          - inspection
+          - build_test
+        profile:
+          type: string
+          enum:
+          - lab
+          - standard-v1
+        capture:
+          type: string
+          enum:
+          - metadata
+          - build_v1
+          - synthetic_preview
+        ack_status:
+          type: integer
+          enum:
+          - 200
+          - 202
+          - 204
+        expires_at:
+          type: string
+          format: date-time
+        key_alias:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+      additionalProperties: false
+      required:
+      - name
+      - purpose
+      - profile
+      - capture
+      - ack_status
+      - expires_at
+      allOf:
+      - if:
+          properties:
+            profile:
+              const: standard-v1
+        then:
+          required:
+          - key_alias
+          properties:
+            capture:
+              type: string
+              enum:
+              - metadata
+              - build_v1
+        else:
+          not:
+            required:
+            - key_alias
+          properties:
+            capture:
+              type: string
+              enum:
+              - metadata
+              - synthetic_preview
+    Endpoint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        purpose:
+          type: string
+          enum:
+          - inspection
+          - build_test
+        profile:
+          type: string
+          enum:
+          - lab
+          - standard-v1
+        capture:
+          type: string
+          enum:
+          - metadata
+          - build_v1
+          - synthetic_preview
+        ack_status:
+          type: integer
+          enum:
+          - 200
+          - 202
+          - 204
+        expires_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - purpose
+      - profile
+      - capture
+      - ack_status
+      - expires_at
+      - active
+      - revision
+    IssuedEndpoint:
+      type: object
+      properties:
+        endpoint:
+          $ref: '#/components/schemas/Endpoint'
+        write_url:
+          type: string
+          format: uri
+          description: Shown once. Never log or cache this response.
+      additionalProperties: false
+      required:
+      - endpoint
+      - write_url
+    Receipt:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+          format: uuid
+        accepted:
+          const: true
+      additionalProperties: false
+      required:
+      - receipt_id
+      - accepted
+    Envelope:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_id:
+          type: string
+          format: uuid
+        received_at:
+          type: string
+          format: date-time
+        method:
+          type: string
+          enum:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - HEAD
+          - OPTIONS
+        media:
+          type: string
+          enum:
+          - json
+          - text
+          - form
+          - other
+          - none
+        bytes:
+          type: integer
+          minimum: 0
+        outcome:
+          type: string
+          enum:
+          - captured
+          - queued
+          - invalid_input
+          - quarantined
+          - duplicate
+        duplicates:
+          type: integer
+          minimum: 0
+        verified:
+          type: boolean
+        ack_status:
+          type: integer
+          enum:
+          - 200
+          - 202
+          - 204
+        workflow_state:
+          type: string
+          enum:
+          - none
+          - pending
+          - active
+          - done
+          - attention
+      additionalProperties: false
+      required:
+      - id
+      - endpoint_id
+      - received_at
+      - method
+      - media
+      - bytes
+      - outcome
+      - duplicates
+      - verified
+      - ack_status
+      - workflow_state
+    Page:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Envelope'
+          minItems: 0
+          maxItems: 100
+        next_cursor:
+          type:
+          - string
+          - 'null'
+        feed_cursor:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - items
+      - next_cursor
+      - feed_cursor
+    Detail:
+      type: object
+      properties:
+        event:
+          $ref: '#/components/schemas/Envelope'
+        projection:
+          oneOf:
+          - $ref: '#/components/schemas/Build'
+          - type: string
+            minLength: 1
+            maxLength: 8192
+        run_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 0
+        label:
+          type: string
+          enum:
+          - test
+          - infra
+          - unknown
+        truncated:
+          type: boolean
+        safe_headers:
+          type: object
+          properties:
+            content-type:
+              type: string
+              minLength: 1
+              maxLength: 128
+            accept:
+              type: string
+              minLength: 1
+              maxLength: 128
+          additionalProperties: false
+          required: []
+        safe_query_keys:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{0,31}$
+          minItems: 0
+          maxItems: 16
+      additionalProperties: false
+      required:
+      - event
+      - run_ids
+      - truncated
+    Build:
+      title: Approved synthetic build projection
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - build.failed
+          - build.passed
+        stage:
+          type: string
+          enum:
+          - unit
+          - integration
+          - package
+        signal:
+          type: string
+          enum:
+          - timeout
+          - assertion
+          - runner_offline
+          - other
+      additionalProperties: false
+      required:
+      - kind
+      - stage
+      - signal
+    Workflow:
+      title: Phase 1 workflow draft
+      type: object
+      properties:
+        format:
+          const: workflow.v1
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        steps:
+          type: array
+          items:
+            oneOf:
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: validate
+                schema:
+                  const: build_v1
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - schema
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: select
+                fields:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                    - kind
+                    - stage
+                    - signal
+                  minItems: 1
+                  maxItems: 3
+                  uniqueItems: true
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - fields
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: when
+                field:
+                  type: string
+                  enum:
+                  - kind
+                  - stage
+                  - signal
+                equals:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                on_false:
+                  const: stop
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - field
+              - equals
+              - on_false
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: classify
+                profile:
+                  const: build_triage_v1
+                inputs:
+                  const:
+                  - stage
+                  - signal
+                fallback:
+                  const: unknown
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - profile
+              - inputs
+              - fallback
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: tag
+                source:
+                  type: string
+                  enum:
+                  - kind
+                  - stage
+                  - signal
+                  - label
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - source
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: send
+                destination:
+                  const: qa_sink
+                template:
+                  const: build_notice_v1
+              additionalProperties: false
+              required:
+              - id
+              - op
+              - destination
+              - template
+            - type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[a-z][a-z0-9_]{0,31}$
+                op:
+                  const: stop
+              additionalProperties: false
+              required:
+              - id
+              - op
+          minItems: 3
+          maxItems: 7
+      additionalProperties: false
+      required:
+      - format
+      - name
+      - steps
+    Draft:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 0
+        plan:
+          $ref: '#/components/schemas/Workflow'
+      additionalProperties: false
+      required:
+      - id
+      - revision
+      - plan
+    DraftRequest:
+      type: object
+      properties:
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 1200
+        base_draft_id:
+          type: string
+          format: uuid
+        base_revision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - instruction
+      dependentRequired:
+        base_draft_id:
+        - base_revision
+        base_revision:
+        - base_draft_id
+    Simulation:
+      type: object
+      properties:
+        fixture:
+          $ref: '#/components/schemas/Build'
+        mock_label:
+          type: string
+          enum:
+          - test
+          - infra
+          - unknown
+          - timeout
+      additionalProperties: false
+      required:
+      - fixture
+      - mock_label
+    StepTrace:
+      type: object
+      properties:
+        step:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        outcome:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+        duration_ms:
+          type: integer
+          minimum: 0
+        attempt:
+          type: integer
+          minimum: 0
+        error_code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]{0,31}$
+      additionalProperties: false
+      required:
+      - step
+      - outcome
+      - duration_ms
+      - attempt
+    Preview:
+      type: object
+      properties:
+        trace:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepTrace'
+          minItems: 0
+        planned_notice:
+          title: Projected notice sent by the relay
+          type: object
+          properties:
+            kind:
+              const: build.failed
+            stage:
+              type: string
+              enum:
+              - unit
+              - integration
+              - package
+          additionalProperties: false
+          required:
+          - kind
+          - stage
+        test_digest:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      additionalProperties: false
+      required:
+      - trace
+      - test_digest
+    Version:
+      type: object
+      properties:
+        version_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+      additionalProperties: false
+      required:
+      - version_id
+      - version
+      - active
+    Run:
+      type: object
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        version_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - ready
+          - running
+          - retry_wait
+          - skipped
+          - succeeded
+          - succeeded_with_warning
+          - failed
+          - dead
+          - unknown
+          - cancelled
+          - expired
+        trace:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepTrace'
+          minItems: 0
+        dry_run:
+          type: boolean
+      additionalProperties: false
+      required:
+      - run_id
+      - event_id
+      - version_id
+      - state
+      - trace
+      - dry_run
+    Job:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - job_id
+    Replay:
+      type: object
+      properties:
+        mode:
+          const: dry_run
+        version_id:
+          type: string
+          format: uuid
+        inference:
+          type: string
+          enum:
+          - recorded
+          - mock_unknown
+        reason:
+          type: string
+          enum:
+          - test_change
+          - investigate_failure
+      additionalProperties: false
+      required:
+      - mode
+      - version_id
+      - inference
+      - reason
+  responses:
+    e401:
+      description: Session required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e403:
+      description: Role or CSRF check failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e404:
+      description: Missing or out of scope
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e409:
+      description: Change conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e410:
+      description: Input expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e412:
+      description: Stale revision
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e422:
+      description: Invalid input or policy denial
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e429:
+      description: Quota reached
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    e503:
+      description: Service unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'

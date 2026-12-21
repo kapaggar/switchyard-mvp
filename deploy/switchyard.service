@@ -1,0 +1,34 @@
+[Unit]
+Description=Switchyard private webhook pilot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=switchyard
+Group=switchyard
+WorkingDirectory=/opt/switchyard
+EnvironmentFile=/etc/switchyard/pilot.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node /opt/switchyard/scripts/pilot.ts
+TimeoutStopSec=90
+KillMode=mixed
+Restart=on-failure
+RestartSec=10
+UMask=0077
+StateDirectory=switchyard
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/switchyard
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

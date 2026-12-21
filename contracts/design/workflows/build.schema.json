@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Approved synthetic build projection",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "build.failed",
+        "build.passed"
+      ]
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "unit",
+        "integration",
+        "package"
+      ]
+    },
+    "signal": {
+      "type": "string",
+      "enum": [
+        "timeout",
+        "assertion",
+        "runner_offline",
+        "other"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "stage",
+    "signal"
+  ]
+}

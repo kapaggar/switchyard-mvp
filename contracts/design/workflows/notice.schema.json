@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Projected notice sent by the relay",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "const": "build.failed"
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "unit",
+        "integration",
+        "package"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "stage"
+  ]
+}

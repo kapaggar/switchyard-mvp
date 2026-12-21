@@ -1,0 +1,205 @@
+@if (!ready) { <div class="boot">Opening Switchyard…</div> }
+@else if (!me) {
+<div class="sign-page">
+ <div class="login">
+  <div class="hero">
+    <div class="brand"><img src="/favicon.svg" alt="">Switchyard</div>
+    <div><div class="kicker">PRIVATE WEBHOOK CONSOLE</div><h1>Follow every<br>delivery.</h1>
+    <p>See what arrived, inspect each step and test a change before it goes live.</p></div>
+    <div class="diagram"><span>01</span><b>Receive</b><i></i><span>02</span><b>Verify</b><i></i><span>03</span><b>Route</b></div>
+  </div>
+  <div class="signin">
+   <div class="eyebrow">Workspace access</div><h2>Sign in</h2>
+   @if(sso){<a class="primary" href="/auth/sso">Continue with single sign-on</a>}
+   @else {
+   <form (submit)="$event.preventDefault();login()">
+     <label>Username<input name="user" required autocomplete="username" [value]="name" (input)="change('name',$event)"></label>
+     <label>Password<input name="password" type="password" required [value]="password" autocomplete="current-password" (input)="change('password',$event)"></label>
+     <label>Authenticator code<input name="otp" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" [value]="otp" (input)="change('otp',$event)" placeholder="6 digits"></label>
+     <button class="primary wide" [disabled]="busy">{{busy?'Signing in…':'Sign in →'}}</button>
+   </form>}
+   @if(error){<div class="warning" role="alert">{{error}}</div>}
+   <small>Internal pilot · Synthetic data only</small>
+  </div>
+ </div>
+</div>
+}
+@else {
+ <div class="shell">
+  <aside>
+   <div class="brand"><img src="/favicon.svg" alt="">Switchyard</div>
+   <div class="workspace"><b>{{me.workspace}}</b><small>Private workspace</small></div>
+   @if(has('editor')){<button class="mint wide" (click)="create()">＋ New endpoint</button>}
+   <div class="listtitle">Endpoints <span>{{endpoints.length}}</span></div>
+   <div class="ep-list">
+    @for(x of endpoints;track x.id){
+      <button (click)="choose(x)" [class.chosen]="x.id===ep?.id&&tab!=='ops'"><i class="dot" [class.pause]="!x.active"></i><span>{{x.name}}</span><em>{{x.profile==='lab'?'LAB':'SIG'}}</em></button>
+    }@empty{<p class="subdued">No endpoints yet</p>}
+   </div>
+   <div class="asidefoot">
+    @if(has('operator')||has('reviewer')){<button class="quiet" (click)="changeTab('ops')">◎ &nbsp; Operations</button>}
+    <div class="user"><span class="avatar">{{me.name.slice(0,1)|uppercase}}</span><div><b>{{me.name}}</b><small>{{me.roles.join(' · ')}}</small></div></div>
+    <button class="quiet" (click)="logout()">Sign out ↗</button>
+   </div>
+  </aside>
+  <main>
+   <div class="top"><span>{{me.workspace}} <strong>/</strong> {{tab==='ops'?'Operations':ep?.name||'Endpoints'}}</span><span class="pilot">SYNTHETIC PILOT</span></div>
+   @if(error&&!modal){<div class="warning" role="alert">{{error}} <button (click)="error=''">Dismiss</button></div>}
+   @if(tab==='ops'){
+    <div class="title"><h1>Operations</h1><button (click)="changeTab('ops')">Refresh</button></div>
+    @if(ops){
+     <div class="stats"><article><small>Workflow runs</small>@for(r of ops.runs;track r.state){<b>{{r.count}} {{r.state}}</b>}@empty{No runs}</article>
+     <article><small>QA notices</small>@for(r of ops.deliveries;track r.status){<b>{{r.count}} {{r.status}}</b>}@empty{No notices}</article>
+     <article><small>Oldest ready job</small><b>{{ops.ready_age}}s</b></article></div>
+     <article><h3>Recent audit activity</h3><div class="scroll"><table><thead><tr><th>Time</th><th>Action</th><th>Actor digest</th><th>Resource</th></tr></thead><tbody>
+      @for(a of ops.audit;track $index){<tr><td>{{a.at|date:'MMM d, HH:mm:ss'}}</td><td>{{a.action}}</td><td class="mono">{{a.actor}}</td><td class="mono">{{a.resource?.slice(0,8)||'—'}}</td></tr>}
+     </tbody></table></div></article>
+    }
+   }
+   @else if(!ep){
+    <div class="blank"><img src="/favicon.svg" alt=""><h1>Your private inbox</h1>
+     @if(has('editor')){<p>Create a test URL to inspect synthetic requests, or connect a signed build event to a workflow.</p><button class="primary" (click)="create()">Create first endpoint</button>}
+     @else{<p>An editor can create the first endpoint for this workspace.</p>}
+    </div>
+   }
+   @else{
+    <div class="title"><div><h1>{{ep.name}}</h1><small>{{ep.profile==='lab'?'Unsigned lab':'Signed POST'}} · {{ep.capture}} · ending {{info.suffix}} · expires {{ep.expires_at|date:'MMM d, HH:mm'}}</small></div>
+     <div class="actions">@if(!ep.active){<span class="pill amber">Paused</span>}
+     @if(has('operator')){<button [disabled]="busy" (click)="rotate()">Rotate URL</button><button (click)="pause()">{{ep.active?'Pause':'Resume'}}</button>}</div>
+    </div>
+    <div class="tabs"><button [class.open]="tab==='inbox'" (click)="changeTab('inbox')">Inbox</button>
+    @if(ep.capture==='build_v1'&&(has('editor')||has('reviewer'))){<button [class.open]="tab==='workflow'" (click)="changeTab('workflow')">Workflow</button>}
+    <span class="live"><i class="dot" [class.pause]="live!=='Live'||freeze"></i>{{freeze?'Frozen':live}}</span></div>
+    @if(tab==='inbox'){
+    <div class="filters">
+      <select aria-label="Outcome" [value]="filter" (change)="field('filter',$event)"><option value="">All outcomes</option>@for(f of ['captured','queued','quarantined','invalid_input'];track f){<option [value]="f">{{f}}</option>}</select>
+      @if(has('inspector')&&ep.capture==='build_v1'){<select aria-label="Label" [value]="label" (change)="field('label',$event)"><option value="">All labels</option><option>infra</option><option>test</option><option>unknown</option></select>}
+      <input type="datetime-local" aria-label="Since" [value]="since" (change)="field('since',$event)">
+      <button (click)="switchFreeze()">{{freeze?'Resume ('+pending+')':'Freeze feed'}}</button>
+    </div>
+    <div class="inbox">
+     <article class="records"><div class="cardhead"><h3>Requests</h3><span>{{rows.length}}{{next?'+':''}}</span></div>
+      @for(r of rows;track r.id){
+       <button class="record" [class.current]="r.id===selected?.id" (click)="runInspect(r)">
+        <span><b class="method">{{r.method}}</b> <strong>{{r.received_at|date:'HH:mm:ss.SSS'}}</strong><em>{{r.ack_status}}</em></span>
+        <span><small>{{r.outcome}} · {{r.bytes}} B</small><small>{{r.duplicates?'+'+r.duplicates+' retries':r.workflow_state==='none'?r.media:r.workflow_state}}</small></span>
+       </button>
+      }@empty{<div class="empty">Waiting for a matching event</div>}
+      @if(next){<button class="wide" (click)="more()">Load older requests</button>}
+     </article>
+     <article class="detail">
+     @if(detail){
+      <div class="cardhead"><h3>Event details</h3><span class="pill">{{detail.event.verified?'Verified':'Lab only'}}</span></div>
+      <p class="mono wrap">{{detail.event.id}}</p>
+      <div class="chips"><span>HTTP {{detail.event.ack_status}}</span><span>{{detail.event.media}}</span><span>{{detail.event.bytes}} bytes</span><span>{{detail.event.duplicates}} duplicates</span>@if(detail.label){<span>{{detail.label}}</span>}</div>
+      @if(detail.safe_headers){<h4>Permitted headers</h4><pre>{{pretty(detail.safe_headers)}}</pre><small>Query keys · {{detail.safe_query_keys?.join(', ')||'None'}}</small>}
+      <h4>Retained body</h4>
+      @if(detail.projection){<pre class="dark">{{pretty(detail.projection)}}</pre>}@else{<p class="muted">No permitted preview is available.</p>}
+      @if(detail.truncated){<small>Some input was omitted by the capture policy.</small>}
+      @if(runs.length){<h4>Workflow history</h4>}
+      @for(r of runs;track r.run_id){
+       <div class="run"><div class="cardhead"><b>{{r.dry_run?'Dry replay':'Live run'}}</b><span class="pill">{{r.state}}</span></div>
+       <small>Version {{r.version_id.slice(0,8)}} · Run {{r.run_id.slice(0,8)}} @if(r.parent){ · Parent {{r.parent.slice(0,8)}}}</small>
+       @for(t of r.trace;track $index){<div class="trace"><b>{{t.step}}</b><span>{{t.outcome}}</span><small>{{t.duration_ms}} ms · #{{t.attempt}}</small></div>}
+       @if(has('operator')&&!r.dry_run){<button (click)="replay(r)">Replay without sending</button>}
+       </div>
+      }
+      @if(has('operator')){<button class="danger" (click)="erase()">Erase event</button>}
+     }@else{<div class="empty"><h3>Ready to inspect</h3><p>Choose a request to view its permitted fields and workflow history.</p></div>}
+     </article>
+    </div>
+    }
+    @if(tab==='workflow'){
+     <div class="filters">
+      <select aria-label="Draft" (change)="pickDraft($event)" [value]="draft?.id||''">
+      @if(has('editor')){<option value="">New workflow</option>}
+      @for(x of drafts;track x.id){<option [selected]="draft?.id===x.id" [value]="x.id">{{x.plan.name}} · {{x.id.slice(0,6)}} · r{{x.revision}}</option>}
+      </select><button (click)="changeTab('workflow')">Refresh</button>
+      <span class="pill">{{me.model==='cpu'?'CPU · build intents':me.model}}</span>
+     </div>
+     @if(!draft&&!has('editor')){<article>No draft is awaiting review.</article>}
+     @else{
+     <div class="workflow">
+      <section>
+       @if(has('editor')){
+        <article><div class="cardhead"><h3>Draft with AI</h3><span>✧</span></div>
+         <textarea aria-label="Instruction" [value]="instruction" (input)="change('instruction',$event)" maxlength="1200" rows="3"></textarea>
+         <small>Describe a build rule. Exclude pasted data and secrets.</small>
+         <button class="primary" (click)="suggest()" [disabled]="busy||raw!==source">{{draft?'Suggest revision':'Generate draft'}}</button>
+        </article>
+       }
+       <article><div class="cardhead"><h3>Ordered steps</h3><small>{{steps.length}} / 7</small></div>
+        @for(s of steps;track $index){
+         <div class="step"><span>{{('0'+($index+1)).slice(-2)}}</span><div><b>{{s?.op}}</b><small>{{describe(s)}}</small></div></div>
+        }
+        @if(has('editor')){
+         <div class="actions">@for(op of ['classify','send'];track op){<button (click)="toggle(op)" [disabled]="!steps.length">{{contains(op)?'Remove':'Add'}} {{op}}</button>}</div>
+        }
+        <details><summary>Workflow JSON</summary><textarea class="mono" aria-label="Workflow JSON" rows="16" [readOnly]="!has('editor')" [value]="raw" (input)="updateJSON($event)"></textarea></details>
+        @if(has('editor')){<button class="primary" [disabled]="!steps.length||busy" (click)="save()">{{draft?'Save revision':'Save manual draft'}}</button>}
+       </article>
+      </section>
+      <section>
+       <article><h3>Review and simulate</h3>
+        @if(review&&draft){<p>Contributors · {{review.contributors[draft.id]?.join(', ')}}</p>
+         <small>Model · {{review.model}} / Policy · {{review.policy}} / Target · {{review.connector}}</small><br>}
+        <small>Only the selected stage and signal can reach classification. The QA sink receives kind and stage only.</small>
+        <details><summary>Changes from active version</summary><pre>{{diff()}}</pre></details>
+        <ng-container *ngTemplateOutlet="fixtureForm"></ng-container>
+        <label>Simulated model result<select [value]="mock" (change)="change('mock',$event);preview=null"><option>infra</option><option>test</option><option>unknown</option><option>timeout</option></select></label>
+        <button class="wide" [disabled]="!draft||raw!==source||busy" (click)="simulate()">Run simulation</button>
+        @if(preview){
+         <h4>Test results</h4>
+         @for(t of preview.trace;track $index){<div class="trace"><b>{{t.step}}</b><span>{{t.outcome}}</span><small>{{t.duration_ms}} ms</small></div>}
+         <p>{{preview.planned_notice?'Planned QA notice':'No delivery planned'}}</p>
+         @if(preview.planned_notice){<pre>{{pretty(preview.planned_notice)}}</pre>}
+         <small>Dry run · No network calls</small>
+         @if(has('reviewer')){<button class="primary wide" (click)="publish()">Publish tested version</button>}
+         @else{<p>Ready for an independent reviewer.</p>}
+        }
+       </article>
+       <article><h3>Published versions</h3>
+        @for(x of versions;track x.version_id){<div class="cardhead version"><b>Version {{x.version}}</b>
+         @if(x.active){<span class="pill">Active</span>}@else if(has('reviewer')){<button (click)="rollback(x)">Activate</button>}
+        </div>}@empty{<small>No version published yet.</small>}
+       </article>
+      </section>
+     </div>}
+    }
+   }
+   <footer>Switchyard · Private deployment &nbsp; / &nbsp; No production or borrower data</footer>
+  </main>
+ </div>
+ @if(modal){
+ <div class="shade"><article class="dialog" role="dialog" aria-modal="true">
+  <div class="cardhead"><h2>{{modal==='create'?'New endpoint':'Your write URL'}}</h2><button (click)="close()" aria-label="Close">×</button></div>
+  @if(error){<div class="warning">{{error}}</div>}
+  @if(modal==='create'){
+   <form (submit)="$event.preventDefault();saveEndpoint()">
+    <label>Endpoint name<input required placeholder="qa_builds" pattern="[a-z][a-z0-9_]{0,31}" [value]="newName" (input)="change('newName',$event)"></label>
+    <div class="pair">
+     <label>Sender<select [value]="profile" (change)="switchProfile($event)"><option value="lab">Unsigned lab</option><option value="standard-v1">Signed build</option></select></label>
+     <label>Capture<select [value]="capture" (change)="change('capture',$event)"><option value="metadata">Metadata only</option>
+      @if(profile==='lab'){<option [selected]="capture==='synthetic_preview'" value="synthetic_preview">Synthetic preview</option>}@else{<option [selected]="capture==='build_v1'" value="build_v1">Build workflow</option>}
+     </select></label>
+    </div>
+    @if(profile!=='lab'){<label>Dedicated signing alias<select [value]="key" (change)="change('key',$event)">@for(k of me.keys;track k){<option [value]="k">{{k}}</option>}</select></label>}
+    <div class="pair"><label>Response<select [value]="ack" (change)="change('ack',$event)"><option>202</option><option>200</option><option>204</option></select></label>
+    <label>Expires in days<input type="number" min="1" max="30" required [value]="days" (input)="change('days',$event)"></label></div>
+    <small>{{profile==='lab'?'Private capture only. Only approved synthetic fields can be displayed.':'Signed POST only. Each signing alias is reserved for a single endpoint.'}}</small>
+    <button class="primary wide" [disabled]="busy">Create endpoint</button>
+   </form>
+  }@else{
+   <p>Copy this address now. Once the dialog closes, you’ll need to rotate the URL to get a new one.</p>
+   <pre class="dark">{{issued}}</pre><button (click)="copy()">Copy URL</button>
+   <h4>Send a synthetic event</h4><ng-container *ngTemplateOutlet="fixtureForm"></ng-container>
+   <div class="actions"><button class="primary" (click)="sendSample()" [disabled]="busy">Send test event</button><button (click)="close()">View inbox</button></div>
+  }
+ </article></div>}
+}
+@if(notice){<div class="toast" role="status">{{notice}}</div>}
+<ng-template #fixtureForm>
+ <label>Build event<select [value]="sample.kind" (change)="testField('kind',$event)"><option>build.failed</option><option>build.passed</option></select></label>
+ <div class="pair"><label>Stage<select [value]="sample.stage" (change)="testField('stage',$event)"><option>integration</option><option>unit</option><option>package</option></select></label>
+ <label>Signal<select [value]="sample.signal" (change)="testField('signal',$event)"><option>runner_offline</option><option>assertion</option><option>timeout</option><option>other</option></select></label></div>
+</ng-template>

@@ -1,0 +1,5 @@
+{
+  "kind": "build.failed",
+  "stage": "integration",
+  "signal": "runner_offline"
+}

@@ -1,0 +1,36 @@
+{
+  "format": "workflow.v1",
+  "name": "qa_rules_only",
+  "steps": [
+    {
+      "id": "check",
+      "op": "validate",
+      "schema": "build_v1"
+    },
+    {
+      "id": "pick",
+      "op": "select",
+      "fields": [
+        "kind",
+        "stage",
+        "signal"
+      ]
+    },
+    {
+      "id": "failed",
+      "op": "when",
+      "field": "kind",
+      "equals": "build.failed",
+      "on_false": "stop"
+    },
+    {
+      "id": "flag",
+      "op": "tag",
+      "source": "stage"
+    },
+    {
+      "id": "end",
+      "op": "stop"
+    }
+  ]
+}

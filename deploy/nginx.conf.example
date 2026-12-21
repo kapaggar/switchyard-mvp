@@ -1,0 +1,49 @@
+# Include inside the Nginx http block on a dedicated private proxy.
+# Replace all server names, private listen addresses, allow rules and certificate paths.
+# Never publish these hosts in public DNS. Disable upstream path and header logging as well.
+limit_req_zone $binary_remote_addr zone=switchyard:10m rate=150r/s;
+
+server {
+    listen 10.23.0.20:443 ssl default_server;
+    ssl_reject_handshake on;
+    access_log off;
+    error_log /dev/null;
+    return 444;
+}
+server {
+    listen 10.23.0.20:443 ssl;
+    server_name console.corp.example.com;
+    ssl_certificate /etc/switchyard/tls/console.crt;
+    ssl_certificate_key /etc/switchyard/tls/console.key;
+    include /etc/switchyard/proxy-private.inc;
+    client_max_body_size 64k;
+    location / {
+        proxy_read_timeout 75s;
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+server {
+    listen 10.23.0.20:443 ssl;
+    server_name hooks.example.com;
+    ssl_certificate /etc/switchyard/tls/hooks.crt;
+    ssl_certificate_key /etc/switchyard/tls/hooks.key;
+    include /etc/switchyard/proxy-private.inc;
+    client_max_body_size 1m;
+    location ~ "^/h/[A-Za-z0-9_-]{32}$" {
+        if ($request_method != POST) { return 405; }
+        proxy_pass http://127.0.0.1:8081;
+    }
+    location / { return 404; }
+}
+server {
+    listen 10.23.0.20:443 ssl;
+    server_name lab.corp.example.com;
+    ssl_certificate /etc/switchyard/tls/lab.crt;
+    ssl_certificate_key /etc/switchyard/tls/lab.key;
+    include /etc/switchyard/proxy-private.inc;
+    client_max_body_size 1m;
+    location ~ "^/lab/[A-Za-z0-9_-]{32}$" {
+        proxy_pass http://127.0.0.1:8082;
+    }
+    location / { return 404; }
+}

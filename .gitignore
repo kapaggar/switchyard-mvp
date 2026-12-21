@@ -1,0 +1,11 @@
+.state/
+*.log
+node_modules/
+out/
+.env
+.env.*
+.artifacts/
+*.dump
+*.pem
+enrollment.json
+private.json
