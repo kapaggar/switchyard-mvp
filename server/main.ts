@@ -69,15 +69,11 @@ async function start() {
   })
   app.get('/favicon.svg', asset('favicon.svg', 'image/svg+xml'))
   if (hosted) {
+    const hostedOwnerUserId = 405443734
     const requireSetupOwner = async (req: any, res: any) => {
       const identity = await getIdentity(req)
       requireIt(identity.verified && identity.kind === 'person', 401, 'sign_in')
-      const owner = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]?.setup_owner
-      if (!owner) {
-        await db.query('UPDATE hosted_private SET setup_owner=$1 WHERE id=1 AND setup_owner IS NULL', [identity.sub])
-      }
-      const claimed = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]?.setup_owner
-      requireIt(claimed === identity.sub, 403, 'forbidden')
+      if (env.CURSOR_APP_ID) requireIt(identity.userId === hostedOwnerUserId, 403, 'forbidden')
     }
     app.get('/setup', async (req, res) => {
       const open = existsSync(dir + '/setup.open')

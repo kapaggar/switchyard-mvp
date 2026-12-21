@@ -82,10 +82,10 @@ try {
     appUrl = ownerUrl
   }
   try {
-    await db.query('GRANT SELECT, UPDATE ON hosted_private TO switchyard')
+    await db.query('REVOKE ALL ON hosted_private FROM switchyard')
+    await db.query('GRANT SELECT (id, setup_open), UPDATE (setup_open) ON hosted_private TO switchyard')
   } catch {
-    const me = (await db.query('SELECT current_user AS name')).rows[0].name
-    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) await db.query('GRANT SELECT, UPDATE ON hosted_private TO ' + me)
+    // The fallback runtime role is the database owner and must keep full access for restart.
   }
   await db.query('UPDATE hosted_private SET setup_open=$1 WHERE id=1', [existsSync(dir + '/setup.open')])
   process.env.DATABASE_URL = appUrl
