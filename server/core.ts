@@ -1,6 +1,6 @@
 import { createHmac, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync, existsSync } from 'node:fs'
 import { Pool } from 'pg'
 import type { PoolClient } from 'pg'
 import { digest, requireIt, stable, isId } from './util.ts'
@@ -12,7 +12,12 @@ if ((env.TEST_LOST_ACK === '1' || env.TEST_QUOTAS === '1') && !dir.startsWith('/
   throw Error('Test switches require an isolated temporary state directory.')
 export const settings = () => JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
 export const cfg = settings()
-if ((statSync(dir + '/private.json').mode & 0o077) !== 0) throw Error('Set private.json permissions to 0600')
+if (
+  !serverlessRuntime &&
+  existsSync(dir + '/private.json') &&
+  (statSync(dir + '/private.json').mode & 0o077) !== 0
+)
+  throw Error('Set private.json permissions to 0600')
 export const spaces = Object.keys(cfg.spaces)
 export const ports = {
   console: +(env.CONSOLE_PORT || env.PORT || 8080),
@@ -112,7 +117,7 @@ function mk(max: number) {
     connectionTimeoutMillis: 3000,
     idleTimeoutMillis: 15000,
     statement_timeout: 5000,
-    ssl: /sslmode=require|neon\.tech|amazonaws\.com/.test(dsn) ? { rejectUnauthorized: true } : undefined,
+    ssl: /127\.0\.0\.1|localhost/.test(dsn) ? undefined : { rejectUnauthorized: true },
   })
   pool.on('error', () => console.error('Database connection interrupted'))
   return pool
