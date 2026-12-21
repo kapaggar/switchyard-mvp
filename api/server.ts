@@ -6,8 +6,9 @@ function bootReason(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('database_url_missing') || message.includes('DATABASE_URL is required'))
     return 'database_url_missing'
-  if (message.includes('schema') && message.includes('ENOENT')) return 'schema_not_bundled'
+  if (/server[/\\]schema\.sql/.test(message) && message.includes('ENOENT')) return 'schema_not_bundled'
   if (message.includes('Cannot find module') && message.includes('sql-bundle')) return 'schema_not_bundled'
+  if (/contracts[/\\]/.test(message) && message.includes('ENOENT')) return 'contracts_not_bundled'
   if (message.includes('SyntaxError') || message.includes('Unexpected token')) return 'boot_failed'
   if (message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')) return 'database_connect_failed'
   if (message.includes('password authentication failed')) return 'database_auth_failed'
