@@ -18,6 +18,7 @@ import {
   intake,
   env,
   hosted,
+  serverlessRuntime,
   hostAllowed,
   originAllowed,
   noteHost,
@@ -107,7 +108,7 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
   let stopped = false
 
   const startBackground = () => {
-    if (recovery || env.WORKER_PAUSED === '1') return
+    if (recovery || env.WORKER_PAUSED === '1' || serverlessRuntime) return
     if (listeners.length) return
     listeners = hosted ? [sinkServer()] : [sinkServer(), receiver('lab'), receiver('signed')]
     stopWorkers = workers()
