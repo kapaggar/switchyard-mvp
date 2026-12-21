@@ -1,15 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { randomBytes, scryptSync } from 'node:crypto'
 import { Client } from 'pg'
 import { createLocalSecrets } from './init-secrets.ts'
-
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-
-function sql(path: string) {
-  return readFileSync(resolve(root, path), 'utf8')
-}
+import { schemaSql, consoleSessionsSql } from './sql-bundle.ts'
 
 function ssl(url: string) {
   if (/127\.0\.0\.1|localhost/.test(url)) return undefined
@@ -79,8 +73,11 @@ export async function prepareHosted() {
     process.env.OWNER_DATABASE_URL?.trim() ||
     process.env.DATABASE_URL_UNPOOLED?.trim() ||
     process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL_NON_POOLING?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.POSTGRES_PRISMA_URL?.trim() ||
     ''
-  if (!ownerUrl) throw Error('DATABASE_URL is required for the hosted profile.')
+  if (!ownerUrl) throw Error('database_url_missing')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
 
   function writeSecret(name: string, value: unknown) {
@@ -126,8 +123,8 @@ export async function prepareHosted() {
       } else {
         await db.query("ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
       }
-      if (needsSchema) await db.query(sql('server/schema.sql'))
-      if (needsSessions) await db.query(sql('migrations/004_console_sessions.sql'))
+      if (needsSchema) await db.query(schemaSql)
+      if (needsSessions) await db.query(consoleSessionsSql)
       const rewritten = new URL(ownerUrl.replace(/^postgres:/, 'postgresql:'))
       rewritten.username = 'switchyard'
       rewritten.password = cfg.appDatabase
@@ -136,9 +133,8 @@ export async function prepareHosted() {
       if (role?.rolsuper || role?.rolbypassrls) throw e
       const me = (await db.query('SELECT current_user AS name')).rows[0].name
       if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) throw Error('Unsupported database role name')
-      if (needsSchema) await db.query(sql('server/schema.sql').replaceAll(' TO switchyard', ' TO ' + me))
-      if (needsSessions)
-        await db.query(sql('migrations/004_console_sessions.sql').replaceAll(' TO switchyard', ' TO ' + me))
+      if (needsSchema) await db.query(schemaSql.replaceAll(' TO switchyard', ' TO ' + me))
+      if (needsSessions) await db.query(consoleSessionsSql.replaceAll(' TO switchyard', ' TO ' + me))
       appUrl = ownerUrl
     }
     try {

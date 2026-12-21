@@ -112,7 +112,7 @@ class Pilot {
     }
     if (!response.ok) {
       if (response.status === 401 && this.me) this.clearSession()
-      throw Error(data.code || 'request_failed')
+      throw Error(data.reason || data.code || 'request_failed')
     }
     return data
   }
@@ -140,6 +140,11 @@ class Pilot {
       unsupported_intent: 'Use a build-triage instruction or edit the plan manually.',
       sign_in: 'Your session ended. Please sign in again.',
       console_unreachable: 'The console API did not respond. If this just happened after publish, wait for the new version to finish deploying and try again.',
+      database_url_missing: 'The hosted app could not read DATABASE_URL. Republish after the platform database is attached.',
+      database_connect_failed: 'The hosted app could not reach its Postgres database.',
+      database_auth_failed: 'The hosted app could not authenticate to Postgres.',
+      schema_not_bundled: 'The hosted deploy is missing database schema files. Republish from the latest main branch.',
+      boot_failed: 'The console failed to start on the host.',
     }
     this.error = messages[e.message] || String(e.message).replaceAll('_', ' ')
   }
