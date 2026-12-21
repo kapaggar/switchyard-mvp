@@ -37,8 +37,10 @@ try {
     id int PRIMARY KEY CHECK (id = 1),
     payload jsonb NOT NULL,
     enrollment jsonb NOT NULL,
-    setup_open boolean NOT NULL DEFAULT true
+    setup_open boolean NOT NULL DEFAULT true,
+    setup_owner text
   )`)
+  await db.query('ALTER TABLE hosted_private ADD COLUMN IF NOT EXISTS setup_owner text')
   const saved = (await db.query('SELECT payload, enrollment, setup_open FROM hosted_private WHERE id=1')).rows[0]
   if (saved) {
     writeSecret('private.json', saved.payload)

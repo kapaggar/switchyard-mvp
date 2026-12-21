@@ -12,6 +12,7 @@ import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, 
 import { problem, requireIt, strictJSON } from './util.ts'
 import { maintenance } from './maintenance.ts'
 import { accept } from './receive.ts'
+import { getIdentity } from '../cursor/identity.ts'
 process.umask(0o077)
 class PilotModule {}
 Module({})(PilotModule)
@@ -68,9 +69,20 @@ async function start() {
   })
   app.get('/favicon.svg', asset('favicon.svg', 'image/svg+xml'))
   if (hosted) {
+    const requireSetupOwner = async (req: any, res: any) => {
+      const identity = await getIdentity(req)
+      requireIt(identity.verified && identity.kind === 'person', 401, 'sign_in')
+      const owner = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]?.setup_owner
+      if (!owner) {
+        await db.query('UPDATE hosted_private SET setup_owner=$1 WHERE id=1 AND setup_owner IS NULL', [identity.sub])
+      }
+      const claimed = (await db.query('SELECT setup_owner FROM hosted_private WHERE id=1')).rows[0]?.setup_owner
+      requireIt(claimed === identity.sub, 403, 'forbidden')
+    }
     app.get('/setup', async (req, res) => {
       const open = existsSync(dir + '/setup.open')
       requireIt(open, 404, 'not_found')
+      await requireSetupOwner(req, res)
       const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
       res.type('text/html; charset=utf-8')
       return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Switchyard setup</title>
@@ -82,7 +94,9 @@ async function start() {
 <p>Then open <a href="/">the console</a> and sign in. Use generated synthetic events only.</p>
 </body></html>`
     })
-    app.get('/setup/close', async (_req, res) => {
+    app.get('/setup/close', async (req, res) => {
+      requireIt(existsSync(dir + '/setup.open'), 404, 'not_found')
+      await requireSetupOwner(req, res)
       const { unlinkSync } = await import('node:fs')
       try {
         unlinkSync(dir + '/setup.open')

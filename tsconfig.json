@@ -12,5 +12,5 @@
     "strict": true,
     "noImplicitAny": false
   },
-  "include": ["scripts/*.ts", "server/*.ts", "tests/*.ts"]
+  "include": ["scripts/*.ts", "server/*.ts", "tests/*.ts", "cursor/*.ts"]
 }
