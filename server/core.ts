@@ -111,7 +111,7 @@ function mk(max: number) {
     connectionTimeoutMillis: 3000,
     idleTimeoutMillis: 15000,
     statement_timeout: 5000,
-    ssl: /sslmode=require|neon\.tech|amazonaws\.com/.test(dsn) ? { rejectUnauthorized: false } : undefined,
+    ssl: /sslmode=require|neon\.tech|amazonaws\.com/.test(dsn) ? { rejectUnauthorized: true } : undefined,
   })
   pool.on('error', () => console.error('Database connection interrupted'))
   return pool

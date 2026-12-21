@@ -18,7 +18,7 @@ if (!process.env.PORT && !process.env.CONSOLE_PORT) throw Error('PORT is require
 mkdirSync(dir, { recursive: true, mode: 0o700 })
 
 function ssl(url: string) {
-  return /sslmode=require|neon\.tech|amazonaws\.com/.test(url) ? { rejectUnauthorized: false } : undefined
+  return /sslmode=require|neon\.tech|amazonaws\.com/.test(url) ? { rejectUnauthorized: true } : undefined
 }
 
 async function owner() {
