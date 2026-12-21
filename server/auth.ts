@@ -4,7 +4,7 @@ import { TOTP } from 'otpauth'
 import * as oidc from 'openid-client'
 import { forbidden } from './sink.ts'
 import { readFileSync } from 'node:fs'
-import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost, hosted } from './core.ts'
+import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost } from './core.ts'
 import type { User } from './core.ts'
 import { token, quota, requireIt, exact, digest } from './util.ts'
 const secure = cookieSecure
@@ -71,7 +71,10 @@ const sweep = setInterval(() => {
 }, 30000)
 sweep.unref()
 export function auth(app: any) {
-  app.get('/auth/config', async () => ({ sso }))
+  app.get('/auth/config', async () => ({
+    sso,
+    configured: !process.env.SWITCHYARD_HOST || process.env.SWITCHYARD_HOST !== 'apps' || !!settings().hostedConfigured,
+  }))
   app.post('/auth/login', async (req, res) => {
     requireIt(!sso, 403, 'local_disabled')
     requireIt(originAllowed(req.headers.origin, requestHost(req.headers)), 403, 'origin')
@@ -88,7 +91,6 @@ export function auth(app: any) {
       'credentials',
     )
     perUser(name)
-    requireIt(!hosted || !['builder', 'reviewer', 'observer', 'other'].includes(name), 401, 'credentials')
     const users = settings().users,
       u = Object.hasOwn(users, name) ? users[name] : null
     const actual = await (promisify(scrypt) as any)(password, u?.salt || cfg.mac, 32, {

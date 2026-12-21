@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
+import { randomBytes, scryptSync } from 'node:crypto'
 import { Client } from 'pg'
 
 process.umask(0o077)
@@ -32,6 +32,50 @@ function writeSecret(name: string, value: unknown) {
   writeFileSync(dir + '/' + name, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 })
 }
 
+function secret(name: string) {
+  return process.env[name]?.trim() || ''
+}
+
+function applyConsoleSecrets(cfg: any) {
+  const editorUser = secret('SWITCHYARD_EDITOR_USER')
+  const editorPassword = secret('SWITCHYARD_EDITOR_PASSWORD')
+  const editorTotp = secret('SWITCHYARD_EDITOR_TOTP')
+  const reviewerUser = secret('SWITCHYARD_REVIEWER_USER')
+  const reviewerPassword = secret('SWITCHYARD_REVIEWER_PASSWORD')
+  const reviewerTotp = secret('SWITCHYARD_REVIEWER_TOTP')
+  const reserved = new Set(['builder', 'reviewer', 'observer', 'other'])
+  const ready =
+    /^[\w.-]{1,64}$/.test(editorUser) &&
+    /^[\w.-]{1,64}$/.test(reviewerUser) &&
+    editorUser !== reviewerUser &&
+    !reserved.has(editorUser) &&
+    !reserved.has(reviewerUser) &&
+    editorPassword.length >= 12 &&
+    editorPassword.length < 128 &&
+    reviewerPassword.length >= 12 &&
+    reviewerPassword.length < 128 &&
+    /^[A-Z2-7]{16,64}$/.test(editorTotp) &&
+    /^[A-Z2-7]{16,64}$/.test(reviewerTotp)
+  const users: any = {}
+  if (ready) {
+    for (const [user, password, totp, roles] of [
+      [editorUser, editorPassword, editorTotp, 'viewer inspector editor operator'],
+      [reviewerUser, reviewerPassword, reviewerTotp, 'viewer reviewer'],
+    ] as const) {
+      const salt = randomBytes(16).toString('base64url')
+      users[user] = {
+        salt,
+        hash: scryptSync(password, salt, 32, { N: 32768, maxmem: 64 * 1024 * 1024 }).toString('hex'),
+        totp,
+        ws: 'sandbox',
+        roles: roles.split(' '),
+      }
+    }
+  }
+  cfg.users = users
+  cfg.hostedConfigured = ready
+}
+
 const db = await owner()
 try {
   await db.query(`CREATE TABLE IF NOT EXISTS hosted_private (
@@ -39,64 +83,26 @@ try {
     payload jsonb NOT NULL,
     enrollment jsonb NOT NULL,
     setup_open boolean NOT NULL DEFAULT true,
-    setup_owner text,
-    setup_token text
+    setup_owner text
   )`)
   await db.query('ALTER TABLE hosted_private ADD COLUMN IF NOT EXISTS setup_owner text')
-  await db.query('ALTER TABLE hosted_private ADD COLUMN IF NOT EXISTS setup_token text')
-  const saved = (
-    await db.query('SELECT payload, enrollment, setup_open, setup_owner, setup_token FROM hosted_private WHERE id=1')
-  ).rows[0]
-  const defaults = ['builder', 'reviewer', 'observer', 'other']
-  const renameDefaults = (payload: any, enrollment: any) => {
-    if (!defaults.some((name) => payload?.users?.[name])) return { payload, enrollment, changed: false }
-    const users: any = {},
-      creds: any = {}
-    for (const [name, user] of Object.entries(payload.users || {})) {
-      const next = defaults.includes(name) ? 'u' + randomBytes(9).toString('hex') : name
-      users[next] = user
-      if (enrollment?.[name]) creds[next] = enrollment[name]
-    }
-    return { payload: { ...payload, users }, enrollment: creds, changed: true }
-  }
+  const saved = (await db.query('SELECT payload, enrollment, setup_open FROM hosted_private WHERE id=1')).rows[0]
   if (saved) {
-    let payload = saved.payload,
-      enrollment = saved.enrollment,
-      setupOpen = saved.setup_open
-    const rotated = renameDefaults(payload, enrollment)
-    if (rotated.changed) {
-      payload = rotated.payload
-      enrollment = rotated.enrollment
-      setupOpen = true
-    }
-    let setupToken = typeof saved.setup_token === 'string' && saved.setup_token.length >= 32 ? saved.setup_token : ''
-    if (setupOpen && !setupToken) setupToken = randomBytes(32).toString('base64url')
-    if (rotated.changed || setupToken !== saved.setup_token) {
-      await db.query(
-        'UPDATE hosted_private SET payload=$1::jsonb, enrollment=$2::jsonb, setup_open=$3, setup_token=$4 WHERE id=1',
-        [JSON.stringify(payload), JSON.stringify(enrollment), setupOpen, setupToken || saved.setup_token],
-      )
-    }
-    writeSecret('private.json', payload)
-    if (setupOpen) {
-      writeSecret('enrollment.json', enrollment)
-      writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
-      writeFileSync(dir + '/setup.token', setupToken + '\n', { mode: 0o600 })
-    }
+    writeSecret('private.json', saved.payload)
   } else {
     execFileSync(process.execPath, ['scripts/init.ts'], { stdio: 'inherit' })
     const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
     const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
-    const setupToken = randomBytes(32).toString('base64url')
     await db.query(
-      'INSERT INTO hosted_private(id, payload, enrollment, setup_open, setup_token) VALUES (1, $1::jsonb, $2::jsonb, true, $3)',
-      [JSON.stringify(payload), JSON.stringify(enrollment), setupToken],
+      'INSERT INTO hosted_private(id, payload, enrollment, setup_open) VALUES (1, $1::jsonb, $2::jsonb, false)',
+      [JSON.stringify(payload), JSON.stringify(enrollment)],
     )
-    writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
-    writeFileSync(dir + '/setup.token', setupToken + '\n', { mode: 0o600 })
   }
 
   const cfg = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
+  applyConsoleSecrets(cfg)
+  writeSecret('private.json', cfg)
+  await db.query('UPDATE hosted_private SET payload=$1::jsonb, setup_open=false WHERE id=1', [JSON.stringify(cfg)])
   if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
   const role = (await db.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0]
   let appUrl = ownerUrl
@@ -120,13 +126,10 @@ try {
   }
   try {
     await db.query('REVOKE ALL ON hosted_private FROM switchyard')
-    await db.query(
-      'GRANT SELECT (id, setup_open, setup_owner), UPDATE (setup_open, setup_owner) ON hosted_private TO switchyard',
-    )
+    await db.query('GRANT SELECT (id, setup_open), UPDATE (setup_open) ON hosted_private TO switchyard')
   } catch {
     // The fallback runtime role is the database owner and must keep full access for restart.
   }
-  await db.query('UPDATE hosted_private SET setup_open=$1 WHERE id=1', [existsSync(dir + '/setup.open')])
   process.env.DATABASE_URL = appUrl
 } finally {
   await db.end()

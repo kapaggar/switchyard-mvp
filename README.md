@@ -82,9 +82,8 @@ Hosted deviations from the private three-listener design:
 - Console, signed intake and lab intake share one hostname and are separated by path (`/`, `/h/{token}`, `/lab/{token}`).
 - The process binds `0.0.0.0` and reads `PORT`.
 - The QA sink stays on loopback and is not published.
-- Generated `private.json` and first-time enrollment are stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
-- Open `/setup` once after the first publish. The first verified Grok Build publisher claims setup. Save the generated usernames, passwords, authenticator seeds and setup token, then close setup. Later visits need that same publisher identity or the setup token.
-- Hosted console accounts use random usernames. The local pilot names `builder`, `reviewer`, `observer` and `other` are rejected on the hosted login form.
+- Generated `private.json` is stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
+- Console sign-in on the hosted app uses App Secrets, not a web setup page: `SWITCHYARD_EDITOR_USER`, `SWITCHYARD_EDITOR_PASSWORD`, `SWITCHYARD_EDITOR_TOTP`, `SWITCHYARD_REVIEWER_USER`, `SWITCHYARD_REVIEWER_PASSWORD`, and `SWITCHYARD_REVIEWER_TOTP`. Choose usernames that are not the local pilot defaults.
 - Hosted `/health` reports only `{ "ok": true }` and does not disclose recovery mode.
 
-This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. A public Apps hostname can receive webhook traffic without a Grok Build sign-in. Console sign-in still uses the generated enrollment accounts. Use generated test events only.
+This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. A public Apps hostname can receive webhook traffic without a Grok Build sign-in. Console sign-in uses the App Secrets accounts. Use generated test events only.

@@ -11,6 +11,7 @@
   <div class="signin">
    <div class="eyebrow">Workspace access</div><h2>Sign in</h2>
    @if(sso){<a class="primary" href="/auth/sso">Continue with single sign-on</a>}
+   @else if(!configured){<p>Set the console usernames, passwords, and authenticator seeds in App Secrets, then reload.</p>}
    @else {
    <form (submit)="$event.preventDefault();login()">
      <label>Username<input name="user" required autocomplete="username" [value]="name" (input)="change('name',$event)"></label>
