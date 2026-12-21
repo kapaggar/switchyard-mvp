@@ -10,20 +10,34 @@ function bootReason(error: unknown) {
   if (message.includes('Cannot find module') && message.includes('sql-bundle')) return 'schema_not_bundled'
   if (/contracts[/\\]/.test(message) && message.includes('ENOENT')) return 'contracts_not_bundled'
   if (message.includes('SyntaxError') || message.includes('Unexpected token')) return 'boot_failed'
-  if (message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')) return 'database_connect_failed'
-  if (message.includes('password authentication failed')) return 'database_auth_failed'
+  if (
+    message.includes('ECONNREFUSED') ||
+    message.includes('ENOTFOUND') ||
+    message.includes('ETIMEDOUT') ||
+    message.includes('timeout expired') ||
+    message.includes('remaining connection slots')
+  )
+    return 'database_connect_failed'
+  if (message.includes('password authentication failed') || message.includes('authentication failed'))
+    return 'database_auth_failed'
+  if (message.includes('unsafe_database_role')) return 'unsafe_database_role'
   return 'boot_failed'
 }
 
 function appPromise() {
-  boot ||= (async () => {
-    const { prepareHosted } = await import('./hosted-setup.ts')
-    await prepareHosted()
-    const { createSwitchyard } = await import('../server/create-app.ts')
-    const { app, startBackground } = await createSwitchyard({ listen: false })
-    startBackground()
-    return app
-  })()
+  if (!boot) {
+    boot = (async () => {
+      const { prepareHosted } = await import('./hosted-setup.ts')
+      await prepareHosted()
+      const { createSwitchyard } = await import('../server/create-app.ts')
+      const { app, startBackground } = await createSwitchyard({ listen: false })
+      startBackground()
+      return app
+    })().catch((e) => {
+      boot = undefined
+      throw e
+    })
+  }
   return boot
 }
 

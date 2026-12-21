@@ -114,17 +114,18 @@ function mk(max: number) {
   const pool = new Pool({
     connectionString: dsn,
     max,
-    connectionTimeoutMillis: 3000,
-    idleTimeoutMillis: 15000,
-    statement_timeout: 5000,
+    connectionTimeoutMillis: serverlessRuntime ? 12000 : 3000,
+    idleTimeoutMillis: serverlessRuntime ? 5000 : 15000,
+    statement_timeout: serverlessRuntime ? 15000 : 5000,
     ssl: /127\.0\.0\.1|localhost/.test(dsn) ? undefined : { rejectUnauthorized: true },
   })
   pool.on('error', () => console.error('Database connection interrupted'))
   return pool
 }
-export const db = mk(12),
-  intake = mk(16),
-  work = mk(8)
+const caps = serverlessRuntime ? { db: 2, intake: 2, work: 1 } : { db: 12, intake: 16, work: 8 }
+export const db = mk(caps.db),
+  intake = mk(caps.intake),
+  work = mk(caps.work)
 export type DB = PoolClient
 export type User = { name: string; ws: string; roles: string[] }
 export function role(u: User, ...roles: string[]) {
