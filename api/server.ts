@@ -15,7 +15,7 @@ function bootReason(error: unknown) {
 
 function appPromise() {
   boot ||= (async () => {
-    const { prepareHosted } = await import('../scripts/hosted-setup.ts')
+    const { prepareHosted } = await import('./hosted-setup.ts')
     await prepareHosted()
     const { createSwitchyard } = await import('../server/create-app.ts')
     const { app, startBackground } = await createSwitchyard({ listen: false })

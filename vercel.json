@@ -6,7 +6,7 @@
     "api/server.ts": {
       "maxDuration": 60,
       "memory": 1024,
-      "includeFiles": "{server/**,migrations/**,public/**,scripts/init-secrets.ts,scripts/hosted-setup.ts,scripts/build.mjs,out/**}"
+      "includeFiles": "{api/**,public/**,server/**,scripts/init-secrets.ts,out/**}"
     }
   },
   "installCommand": "npm ci --ignore-scripts --no-audit --no-fund",
