@@ -1,68 +1,12 @@
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
-import { randomBytes, scryptSync } from 'node:crypto'
-import { Secret } from 'otpauth'
-import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { createLocalSecrets } from './init-secrets.ts'
+
 process.umask(0o077)
-const dir = resolve(process.env.STATE_DIR || '.state')
-mkdirSync(dir, { recursive: true, mode: 0o700 })
+const dir = createLocalSecrets()
 if (existsSync(dir + '/private.json')) {
-  console.log('Existing settings preserved.')
-  process.exit(0)
+  console.log(
+    process.env.SWITCHYARD_HOST === 'apps'
+      ? 'Hosted secret material ready under STATE_DIR.'
+      : 'Created private settings and enrollment.json. Enroll accounts separately, then move the enrollment file to protected storage.',
+  )
 }
-const rand = (n = 32) => randomBytes(n).toString('base64url')
-const hosted = process.env.SWITCHYARD_HOST === 'apps'
-const account = () => 'u' + randomBytes(9).toString('hex')
-const profiles = hosted
-  ? [
-      [account(), 'sandbox', 'viewer inspector editor operator'],
-      [account(), 'sandbox', 'viewer reviewer'],
-      [account(), 'sandbox', 'viewer'],
-      [account(), 'second', 'viewer inspector editor operator'],
-    ]
-  : [
-      ['builder', 'sandbox', 'viewer inspector editor operator'],
-      ['reviewer', 'sandbox', 'viewer reviewer'],
-      ['observer', 'sandbox', 'viewer'],
-      ['other', 'second', 'viewer inspector editor operator'],
-    ]
-const users: any = {},
-  spaces: any = {},
-  creds: any = {}
-for (const [user, ws, roles] of profiles) {
-  const salt = rand(16),
-    pass = rand(18),
-    totp = new Secret({ size: 20 }).base32
-  users[user] = {
-    salt,
-    hash: scryptSync(pass, salt, 32, { N: 32768, maxmem: 64 * 1024 * 1024 }).toString('hex'),
-    totp,
-    ws,
-    roles: roles.split(' '),
-  }
-  creds[user] = { password: pass, totp_base32: totp }
-  if (!spaces[ws])
-    spaces[ws] = {
-      keys: Object.fromEntries(
-        Array.from({ length: 12 }, (_, i) => [
-          'build_' + (i + 1),
-          'whsec_' + randomBytes(32).toString('base64'),
-        ]),
-      ),
-      dataKey: rand(),
-    }
-}
-const write = (name: string, v: any) =>
-  writeFileSync(dir + '/' + name, JSON.stringify(v, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
-write('private.json', {
-  users,
-  spaces,
-  mac: rand(),
-  localDatabase: rand(),
-  appDatabase: rand(),
-  relayKey: rand(),
-  gatewayKey: rand(),
-})
-write('enrollment.json', creds)
-console.log(
-  'Created private settings and enrollment.json. Enroll accounts separately, then move the enrollment file to protected storage.',
-)

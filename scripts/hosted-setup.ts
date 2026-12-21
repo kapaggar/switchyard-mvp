@@ -1,11 +1,19 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomBytes, scryptSync } from 'node:crypto'
 import { Client } from 'pg'
+import { createLocalSecrets } from './init-secrets.ts'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+function sql(path: string) {
+  return readFileSync(resolve(root, path), 'utf8')
+}
 
 function ssl(url: string) {
-  return /sslmode=require|neon\.tech|amazonaws\.com/.test(url) ? { rejectUnauthorized: true } : undefined
+  if (/127\.0\.0\.1|localhost/.test(url)) return undefined
+  return { rejectUnauthorized: true }
 }
 
 function secret(name: string) {
@@ -52,6 +60,11 @@ function applyConsoleSecrets(cfg: any) {
   cfg.hostedConfigured = ready
 }
 
+async function hasTable(db: Client, name: string) {
+  const row = (await db.query('SELECT to_regclass($1) AS t', ['public.' + name])).rows[0]
+  return !!row?.t
+}
+
 /** Provision hosted Postgres state, write private.json, and set DATABASE_URL for the app role. */
 export async function prepareHosted() {
   process.umask(0o077)
@@ -62,7 +75,11 @@ export async function prepareHosted() {
   process.env.SINK_PORT ||= '18083'
 
   const dir = resolve(process.env.STATE_DIR)
-  const ownerUrl = process.env.OWNER_DATABASE_URL || process.env.DATABASE_URL || ''
+  const ownerUrl =
+    process.env.OWNER_DATABASE_URL?.trim() ||
+    process.env.DATABASE_URL_UNPOOLED?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    ''
   if (!ownerUrl) throw Error('DATABASE_URL is required for the hosted profile.')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
 
@@ -85,7 +102,7 @@ export async function prepareHosted() {
     if (saved) {
       writeSecret('private.json', saved.payload)
     } else {
-      execFileSync(process.execPath, ['scripts/init.ts'], { stdio: 'inherit', env: process.env })
+      createLocalSecrets()
       const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
       const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
       await db.query(
@@ -101,26 +118,27 @@ export async function prepareHosted() {
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
     const role = (await db.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0]
     let appUrl = ownerUrl
+    const needsSchema = !(await hasTable(db, 'endpoints'))
+    const needsSessions = !(await hasTable(db, 'console_sessions'))
     try {
       if (!(await db.query("SELECT FROM pg_roles WHERE rolname='switchyard'")).rowCount) {
         await db.query("CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
       } else {
         await db.query("ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
       }
-      await db.query(readFileSync('server/schema.sql', 'utf8'))
-      await db.query(readFileSync('migrations/004_console_sessions.sql', 'utf8'))
-      const rewritten = new URL(ownerUrl)
+      if (needsSchema) await db.query(sql('server/schema.sql'))
+      if (needsSessions) await db.query(sql('migrations/004_console_sessions.sql'))
+      const rewritten = new URL(ownerUrl.replace(/^postgres:/, 'postgresql:'))
       rewritten.username = 'switchyard'
       rewritten.password = cfg.appDatabase
-      appUrl = rewritten.toString()
+      appUrl = rewritten.toString().replace(/^postgresql:/, 'postgres:')
     } catch (e: any) {
       if (role?.rolsuper || role?.rolbypassrls) throw e
       const me = (await db.query('SELECT current_user AS name')).rows[0].name
       if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) throw Error('Unsupported database role name')
-      await db.query(
-        readFileSync('server/schema.sql', 'utf8').replaceAll(' TO switchyard', ' TO ' + me),
-      )
-      await db.query(readFileSync('migrations/004_console_sessions.sql', 'utf8').replaceAll(' TO switchyard', ' TO ' + me))
+      if (needsSchema) await db.query(sql('server/schema.sql').replaceAll(' TO switchyard', ' TO ' + me))
+      if (needsSessions)
+        await db.query(sql('migrations/004_console_sessions.sql').replaceAll(' TO switchyard', ' TO ' + me))
       appUrl = ownerUrl
     }
     try {
@@ -133,6 +151,4 @@ export async function prepareHosted() {
   } finally {
     await db.end()
   }
-
-  if (!existsSync('public/app.js')) execFileSync(process.execPath, ['scripts/build.mjs'], { stdio: 'inherit' })
 }
