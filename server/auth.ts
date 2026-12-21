@@ -4,7 +4,7 @@ import { TOTP } from 'otpauth'
 import * as oidc from 'openid-client'
 import { forbidden } from './sink.ts'
 import { readFileSync } from 'node:fs'
-import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed } from './core.ts'
+import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost } from './core.ts'
 import type { User } from './core.ts'
 import { token, quota, requireIt, exact, digest } from './util.ts'
 const secure = cookieSecure
@@ -41,7 +41,7 @@ export function session(req: any) {
   if (!['GET', 'HEAD'].includes(req.method))
     requireIt(
       s.csrf === req.headers['x-csrf-token'] &&
-        originAllowed(req.headers.origin, req.headers.host),
+        originAllowed(req.headers.origin, requestHost(req.headers)),
       403,
       'csrf',
     )
@@ -74,7 +74,7 @@ export function auth(app: any) {
   app.get('/auth/config', async () => ({ sso }))
   app.post('/auth/login', async (req, res) => {
     requireIt(!sso, 403, 'local_disabled')
-    requireIt(originAllowed(req.headers.origin, req.headers.host), 403, 'origin')
+    requireIt(originAllowed(req.headers.origin, requestHost(req.headers)), 403, 'origin')
     limit(req.ip)
     exact(req.body, ['name', 'password', 'code'])
     const { name, password, code } = req.body

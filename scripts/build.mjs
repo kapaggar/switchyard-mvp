@@ -1,14 +1,34 @@
-import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, copyFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, copyFileSync, readFileSync } from 'node:fs'
+
+async function buildToolsPresent() {
+  try {
+    await import('esbuild')
+    await import('@babel/core')
+    return existsSync('node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js')
+  } catch {
+    return false
+  }
+}
+
+if (!(await buildToolsPresent())) {
+  if (existsSync('public/app.js') && existsSync('public/index.html')) {
+    console.log('Build tools unavailable; using committed Angular console.')
+    process.exit(0)
+  }
+  throw Error('Build tools missing and public/app.js is not present.')
+}
+
+const { build } = await import('esbuild')
+const { transformAsync } = await import('@babel/core')
+const linker = (await import('@angular/compiler-cli/linker/babel')).default
+
 mkdirSync('public', { recursive: true })
 execFileSync(
   process.execPath,
   ['node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js', '-p', 'web/tsconfig.json'],
   { stdio: 'inherit' },
 )
-import { transformAsync } from '@babel/core'
-import linker from '@angular/compiler-cli/linker/babel'
 const angular = {
   name: 'angular-aot',
   setup(ctx) {

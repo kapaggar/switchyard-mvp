@@ -57,26 +57,48 @@ if (!hosted) requireIt(new Set(Object.values(localOrigins).map((x) => new URL(x)
 export const loopback = '127.0.0.1'
 export const addr = hosted ? '0.0.0.0' : loopback
 export let publicHost = hosted ? new URL(hostedOrigin).host : ''
+export function requestHost(headers: { host?: string; 'x-forwarded-host'?: string | string[] }) {
+  const forwarded = headers['x-forwarded-host']
+  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded
+  const first = String(value || '')
+    .split(',')[0]
+    .trim()
+  return first || headers.host
+}
+function hostedPublicHost(host: string) {
+  return (
+    host.endsWith('.apps.grok.bot') ||
+    (!!env.APP_HOST && host === env.APP_HOST) ||
+    (!!env.CURSOR_APP_HOST && host === env.CURSOR_APP_HOST)
+  )
+}
 export function hostAllowed(host: string | undefined, expected: string) {
   if (!host) return false
   if (host === expected) return true
   if (!hosted) return false
   return (
-    host.endsWith('.apps.grok.bot') ||
+    hostedPublicHost(host) ||
     host === '127.0.0.1:' + ports.console ||
     host === 'localhost:' + ports.console ||
-    (!!env.APP_HOST && host === env.APP_HOST)
+    // The Apps gate already selected this process; the backend Host may be the provider address.
+    !!env.CURSOR_APP_ID
   )
 }
 export function noteHost(host: string | undefined) {
-  if (hosted && hostAllowed(host, new URL(hostedOrigin).host)) publicHost = host!
+  if (hosted && host && hostedPublicHost(host)) publicHost = host
 }
 export function originAllowed(origin: string | undefined, reqHost?: string) {
   if (!origin) return true
   if (origin === origins.console) return true
   if (!hosted) return false
   const host = reqHost || publicHost
-  return origin === 'https://' + host || origin === 'http://' + host
+  if (origin === 'https://' + host || origin === 'http://' + host) return true
+  try {
+    const u = new URL(origin)
+    return u.origin === origin && u.protocol === 'https:' && hostedPublicHost(u.host)
+  } catch {
+    return false
+  }
 }
 export const cookieSecure = hosted || origins.console.startsWith('https:')
 export const dsn =

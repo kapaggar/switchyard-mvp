@@ -8,7 +8,7 @@ import { auth } from './auth.ts'
 import { workers } from './worker.ts'
 import { receiver } from './receive.ts'
 import { sinkServer } from './sink.ts'
-import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, originAllowed, noteHost } from './core.ts'
+import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, originAllowed, noteHost, requestHost } from './core.ts'
 import { problem, requireIt, strictJSON } from './util.ts'
 import { maintenance } from './maintenance.ts'
 import { accept } from './receive.ts'
@@ -38,7 +38,8 @@ async function start() {
   })
   app.addHook('onRequest', async (req, res) => {
     const path = String(req.url || '').split('?')[0]
-    noteHost(req.headers.host)
+    const host = requestHost(req.headers)
+    noteHost(host)
     if (hosted && (path.startsWith('/h/') || path.startsWith('/lab/'))) {
       res.hijack()
       await accept(path.startsWith('/h/') ? 'signed' : 'lab', req.raw, res.raw)
@@ -53,8 +54,8 @@ async function start() {
       "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     if (!(hosted && path === '/health'))
-      requireIt(hostAllowed(req.headers.host, new URL(origins.console).host), 404, 'not_found')
-    if (req.headers.origin) requireIt(originAllowed(req.headers.origin, req.headers.host), 403, 'origin')
+      requireIt(hostAllowed(host, new URL(origins.console).host), 404, 'not_found')
+    if (req.headers.origin) requireIt(originAllowed(req.headers.origin, host), 403, 'origin')
   })
   const asset = (file: string, mime: string) => async (req, res) =>
     res.type(mime).send(readFileSync('public/' + file))

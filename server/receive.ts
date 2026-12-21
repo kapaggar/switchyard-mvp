@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Webhook } from 'standardwebhooks'
-import { addr, cfg, intake, mac, origins, ports, seal, env, hosted, hostAllowed, noteHost } from './core.ts'
+import { addr, cfg, intake, mac, origins, ports, seal, env, hosted, hostAllowed, noteHost, requestHost } from './core.ts'
 import { requireIt, Rejection, strictJSON, id, digest, quota } from './util.ts'
 import { buildValid } from './workflow.ts'
 const routeQuota = quota(env.TEST_QUOTAS === '1' ? 250 : 50, 25),
@@ -81,8 +81,9 @@ export async function accept(kind: 'lab' | 'signed', raw: IncomingMessage, res: 
     const url = raw.url || '',
       method = raw.method!,
       headers = raw.headers
-    noteHost(headers.host)
-    requireIt(hostAllowed(headers.host, new URL(origins[kind]).host), 404, 'not_found')
+    const host = requestHost(headers)
+    noteHost(host)
+    requireIt(hostAllowed(host, new URL(origins[kind]).host), 404, 'not_found')
     ipQuota(raw.socket.remoteAddress || 'peer')
     requireIt(kind === 'signed' ? method === 'POST' : allowed.includes(method), 405, 'unsupported_method')
     const path = url.split('?')[0],
