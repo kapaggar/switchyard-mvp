@@ -2,6 +2,17 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 let boot: Promise<any> | undefined
 
+function bootReason(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error)
+  if (message.includes('database_url_missing') || message.includes('DATABASE_URL is required'))
+    return 'database_url_missing'
+  if (message.includes('schema') && message.includes('ENOENT')) return 'schema_not_bundled'
+  if (message.includes('Cannot find module') && message.includes('sql-bundle')) return 'schema_not_bundled'
+  if (message.includes('ECONNREFUSED') || message.includes('ENOTFOUND')) return 'database_connect_failed'
+  if (message.includes('password authentication failed')) return 'database_auth_failed'
+  return 'boot_failed'
+}
+
 function appPromise() {
   boot ||= (async () => {
     const { prepareHosted } = await import('../scripts/hosted-setup.ts')
@@ -23,7 +34,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!res.headersSent) {
       res.statusCode = 503
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 'unavailable' }))
+      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e) }))
     }
   }
 }
