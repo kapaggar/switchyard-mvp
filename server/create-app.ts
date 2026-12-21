@@ -53,7 +53,7 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
   if (!serverlessRuntime)
     requireIt(identity && !identity.rolsuper && !identity.rolbypassrls, 503, 'unsafe_database_role')
   const recovery = existsSync(dir + '/restore.hold')
-  await maintenance(true)
+  if (!serverlessRuntime) await maintenance(true)
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, b, done) => {
     try {
