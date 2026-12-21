@@ -82,7 +82,7 @@ Hosted deviations from the private three-listener design:
 - Console, signed intake and lab intake share one hostname and are separated by path (`/`, `/h/{token}`, `/lab/{token}`).
 - The process binds `0.0.0.0` and reads `PORT`.
 - The QA sink stays on loopback and is not published.
-- Generated `private.json` and first-time enrollment are stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
-- Open `/setup` once after the first publish as the app owner, save the enrollment values, then close setup. Invited viewers cannot open that page.
+- Generated `private.json` is stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
+- Console sign-in on the hosted app uses App Secrets, not a web setup page: `SWITCHYARD_EDITOR_USER`, `SWITCHYARD_EDITOR_PASSWORD`, `SWITCHYARD_EDITOR_TOTP`, `SWITCHYARD_REVIEWER_USER`, `SWITCHYARD_REVIEWER_PASSWORD`, and `SWITCHYARD_REVIEWER_TOTP`.
 
 This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. Keep the published app private. External webhook senders cannot complete Grok Build sign-in; use the console sample sender, or a Grok Build API key in `x-cursor-app-token` if a team admin allows keys. Use generated test events only.

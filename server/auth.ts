@@ -71,7 +71,10 @@ const sweep = setInterval(() => {
 }, 30000)
 sweep.unref()
 export function auth(app: any) {
-  app.get('/auth/config', async () => ({ sso }))
+  app.get('/auth/config', async () => ({
+    sso,
+    configured: !process.env.SWITCHYARD_HOST || process.env.SWITCHYARD_HOST !== 'apps' || !!settings().hostedConfigured,
+  }))
   app.post('/auth/login', async (req, res) => {
     requireIt(!sso, 403, 'local_disabled')
     requireIt(originAllowed(req.headers.origin, requestHost(req.headers)), 403, 'origin')

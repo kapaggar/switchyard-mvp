@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
+import { randomBytes, scryptSync } from 'node:crypto'
 import { Client } from 'pg'
 
 process.umask(0o077)
@@ -31,6 +32,47 @@ function writeSecret(name: string, value: unknown) {
   writeFileSync(dir + '/' + name, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 })
 }
 
+function secret(name: string) {
+  return process.env[name]?.trim() || ''
+}
+
+function applyConsoleSecrets(cfg: any) {
+  const editorUser = secret('SWITCHYARD_EDITOR_USER')
+  const editorPassword = secret('SWITCHYARD_EDITOR_PASSWORD')
+  const editorTotp = secret('SWITCHYARD_EDITOR_TOTP')
+  const reviewerUser = secret('SWITCHYARD_REVIEWER_USER')
+  const reviewerPassword = secret('SWITCHYARD_REVIEWER_PASSWORD')
+  const reviewerTotp = secret('SWITCHYARD_REVIEWER_TOTP')
+  const ready =
+    /^[\w.-]{1,64}$/.test(editorUser) &&
+    /^[\w.-]{1,64}$/.test(reviewerUser) &&
+    editorUser !== reviewerUser &&
+    editorPassword.length >= 12 &&
+    editorPassword.length < 128 &&
+    reviewerPassword.length >= 12 &&
+    reviewerPassword.length < 128 &&
+    /^[A-Z2-7]{16,64}$/.test(editorTotp) &&
+    /^[A-Z2-7]{16,64}$/.test(reviewerTotp)
+  const users: any = {}
+  if (ready) {
+    for (const [user, password, totp, roles] of [
+      [editorUser, editorPassword, editorTotp, 'viewer inspector editor operator'],
+      [reviewerUser, reviewerPassword, reviewerTotp, 'viewer reviewer'],
+    ] as const) {
+      const salt = randomBytes(16).toString('base64url')
+      users[user] = {
+        salt,
+        hash: scryptSync(password, salt, 32, { N: 32768, maxmem: 64 * 1024 * 1024 }).toString('hex'),
+        totp,
+        ws: 'sandbox',
+        roles: roles.split(' '),
+      }
+    }
+  }
+  cfg.users = users
+  cfg.hostedConfigured = ready
+}
+
 const db = await owner()
 try {
   await db.query(`CREATE TABLE IF NOT EXISTS hosted_private (
@@ -44,22 +86,20 @@ try {
   const saved = (await db.query('SELECT payload, enrollment, setup_open FROM hosted_private WHERE id=1')).rows[0]
   if (saved) {
     writeSecret('private.json', saved.payload)
-    if (saved.setup_open) {
-      writeSecret('enrollment.json', saved.enrollment)
-      writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
-    }
   } else {
     execFileSync(process.execPath, ['scripts/init.ts'], { stdio: 'inherit' })
     const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
     const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
     await db.query(
-      'INSERT INTO hosted_private(id, payload, enrollment, setup_open) VALUES (1, $1::jsonb, $2::jsonb, true)',
+      'INSERT INTO hosted_private(id, payload, enrollment, setup_open) VALUES (1, $1::jsonb, $2::jsonb, false)',
       [JSON.stringify(payload), JSON.stringify(enrollment)],
     )
-    writeFileSync(dir + '/setup.open', '1\n', { mode: 0o600 })
   }
 
   const cfg = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
+  applyConsoleSecrets(cfg)
+  writeSecret('private.json', cfg)
+  await db.query('UPDATE hosted_private SET payload=$1::jsonb, setup_open=false WHERE id=1', [JSON.stringify(cfg)])
   if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
   const role = (await db.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0]
   let appUrl = ownerUrl
@@ -87,7 +127,6 @@ try {
   } catch {
     // The fallback runtime role is the database owner and must keep full access for restart.
   }
-  await db.query('UPDATE hosted_private SET setup_open=$1 WHERE id=1', [existsSync(dir + '/setup.open')])
   process.env.DATABASE_URL = appUrl
 } finally {
   await db.end()

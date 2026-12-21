@@ -27,6 +27,7 @@ class Pilot {
   zone = inject(NgZone)
   ready = false
   sso = false
+  configured = true
   me: any = null
   name = ''
   password = ''
@@ -77,7 +78,9 @@ class Pilot {
   loaded = false
   ngOnInit() {
     this.run(async () => {
-      this.sso = (await this.request('/auth/config')).sso
+      const config = await this.request('/auth/config')
+      this.sso = config.sso
+      this.configured = config.configured !== false
       try {
         await this.loadUser()
       } catch (e) {

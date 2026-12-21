@@ -12,7 +12,6 @@ import { addr, dir, ports, origins, db, work, intake, env, hosted, hostAllowed, 
 import { problem, requireIt, strictJSON } from './util.ts'
 import { maintenance } from './maintenance.ts'
 import { accept } from './receive.ts'
-import { getIdentity } from '../cursor/identity.ts'
 process.umask(0o077)
 class PilotModule {}
 Module({})(PilotModule)
@@ -65,45 +64,9 @@ async function start() {
   app.get('/style.css', asset('style.css', 'text/css; charset=utf-8'))
   app.get('/health', async () => {
     await db.query('SELECT 1')
-    return { ok: true, recovery }
+    return hosted ? { ok: true } : { ok: true, recovery }
   })
   app.get('/favicon.svg', asset('favicon.svg', 'image/svg+xml'))
-  if (hosted) {
-    const hostedOwnerUserId = 405443734
-    const requireSetupOwner = async (req: any, res: any) => {
-      const identity = await getIdentity(req)
-      requireIt(identity.verified && identity.kind === 'person', 401, 'sign_in')
-      if (env.CURSOR_APP_ID) requireIt(identity.userId === hostedOwnerUserId, 403, 'forbidden')
-    }
-    app.get('/setup', async (req, res) => {
-      const open = existsSync(dir + '/setup.open')
-      requireIt(open, 404, 'not_found')
-      await requireSetupOwner(req, res)
-      const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
-      res.type('text/html; charset=utf-8')
-      return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Switchyard setup</title>
-<style>body{font:16px/1.4 sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem}code,pre{background:#f4f4f4;padding:.2rem .4rem}pre{overflow:auto}</style></head>
-<body><h1>Switchyard first-time enrollment</h1>
-<p>This page is available only until you close setup. Save these credentials in a password manager. They are not written to application logs.</p>
-<pre>${JSON.stringify(enrollment, null, 2).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!)}</pre>
-<p><a href="/setup/close">I saved these credentials. Close setup.</a></p>
-<p>Then open <a href="/">the console</a> and sign in. Use generated synthetic events only.</p>
-</body></html>`
-    })
-    app.get('/setup/close', async (req, res) => {
-      requireIt(existsSync(dir + '/setup.open'), 404, 'not_found')
-      await requireSetupOwner(req, res)
-      const { unlinkSync } = await import('node:fs')
-      try {
-        unlinkSync(dir + '/setup.open')
-      } catch {}
-      try {
-        unlinkSync(dir + '/enrollment.json')
-      } catch {}
-      await db.query('UPDATE hosted_private SET setup_open=false WHERE id=1').catch(() => {})
-      res.redirect('/')
-    })
-  }
   if (!recovery) {
     auth(app)
     api(app)
