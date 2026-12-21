@@ -103,7 +103,13 @@ class Pilot {
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    const data = await response.json()
+    const raw = await response.text()
+    let data: any
+    try {
+      data = raw ? JSON.parse(raw) : {}
+    } catch {
+      throw Error('console_unreachable')
+    }
     if (!response.ok) {
       if (response.status === 401 && this.me) this.clearSession()
       throw Error(data.code || 'request_failed')
@@ -133,6 +139,7 @@ class Pilot {
       expired: 'The retained input has expired.',
       unsupported_intent: 'Use a build-triage instruction or edit the plan manually.',
       sign_in: 'Your session ended. Please sign in again.',
+      console_unreachable: 'The console API did not respond. If this just happened after publish, wait for the new version to finish deploying and try again.',
     }
     this.error = messages[e.message] || String(e.message).replaceAll('_', ' ')
   }
