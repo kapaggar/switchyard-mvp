@@ -50,8 +50,7 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
   const app: any = adapter.getInstance()
   const identity = (await db.query('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user'))
     .rows[0]
-  if (!serverlessRuntime)
-    requireIt(identity && !identity.rolsuper && !identity.rolbypassrls, 503, 'unsafe_database_role')
+  requireIt(identity && !identity.rolsuper && !identity.rolbypassrls, 503, 'unsafe_database_role')
   const recovery = existsSync(dir + '/restore.hold')
   if (!serverlessRuntime) await maintenance(true)
   app.removeAllContentTypeParsers()

@@ -21,6 +21,7 @@ function bootReason(error: unknown) {
   if (message.includes('password authentication failed') || message.includes('authentication failed'))
     return 'database_auth_failed'
   if (message.includes('unsafe_database_role')) return 'unsafe_database_role'
+  if (message.includes('hosted_database_role_missing')) return 'hosted_database_role_missing'
   if (message.includes('syntax error') || message.includes('unterminated')) return 'schema_sql_invalid'
   if (message.includes('ERR_REQUIRE_ESM')) return 'esm_import_failed'
   return 'boot_failed'
