@@ -1,7 +1,5 @@
 import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { TOTP } from 'otpauth'
-import * as oidc from 'openid-client'
 import { forbidden } from './sink.ts'
 import { readFileSync } from 'node:fs'
 import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost, hosted, db } from './core.ts'
@@ -15,6 +13,13 @@ const sessions = new Map<string, any>(),
   used = new Map<string, number>(),
   pending = new Map<string, any>()
 const sso = !!env.OIDC_ISSUER
+async function totpValidator(secret: string, code: string) {
+  const { TOTP } = await import('otpauth')
+  return new TOTP({ secret }).validate({ token: code, window: 1 })
+}
+async function oidc() {
+  return import('openid-client')
+}
 const cookie = (req: any, name: string) =>
   String(req.headers.cookie || '')
     .split(';')
@@ -130,7 +135,7 @@ export function auth(app: any) {
       N: 32768,
       maxmem: 64 * 1024 * 1024,
     })
-    const delta = u?.totp ? new TOTP({ secret: u.totp }).validate({ token: String(code), window: 1 }) : null
+    const delta = u?.totp ? await totpValidator(u.totp, String(code)) : null
     const step = Math.floor(Date.now() / 30000) + (delta || 0)
     requireIt(
       u?.hash &&
@@ -165,20 +170,21 @@ export function auth(app: any) {
   app.get('/auth/sso', async (req, res) => {
     requireIt(sso && secure, 403, 'sso_disabled')
     limit(req.ip)
-    const config = await oidc.discovery(
+    const client = await oidc()
+    const config = await client.discovery(
       new URL(env.OIDC_ISSUER!),
       env.OIDC_CLIENT_ID!,
       readFileSync(env.OIDC_SECRET_FILE!, 'utf8').trim(),
     )
-    const verifier = oidc.randomPKCECodeVerifier(),
-      cha = await oidc.calculatePKCECodeChallenge(verifier),
-      state = oidc.randomState(),
-      nonce = oidc.randomNonce(),
+    const verifier = client.randomPKCECodeVerifier(),
+      cha = await client.calculatePKCECodeChallenge(verifier),
+      state = client.randomState(),
+      nonce = client.randomNonce(),
       binding = token()
     pending.set(state, { config, verifier, nonce, binding, exp: Date.now() + 300000 })
     res.header('set-cookie', '__Host-oidc=' + binding + params + '; Max-Age=300')
     return res.redirect(
-      oidc.buildAuthorizationUrl(config, {
+      client.buildAuthorizationUrl(config, {
         response_type: 'code',
         scope: 'openid',
         redirect_uri: origins.console + '/auth/callback',
@@ -194,7 +200,8 @@ export function auth(app: any) {
       m = pending.get(state)
     requireIt(sso && m && m.exp > Date.now() && cookie(req, '__Host-oidc') === m.binding, 403, 'state')
     pending.delete(state)
-    const t = await oidc.authorizationCodeGrant(m.config, new URL(req.url, origins.console), {
+    const client = await oidc()
+    const t = await client.authorizationCodeGrant(m.config, new URL(req.url, origins.console), {
       pkceCodeVerifier: m.verifier,
       expectedState: state,
       expectedNonce: m.nonce,

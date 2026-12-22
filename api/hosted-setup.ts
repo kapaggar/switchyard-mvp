@@ -104,7 +104,7 @@ export async function prepareHosted() {
       writeSecret('private.json', saved.payload)
     } else {
       const { createLocalSecrets } = await import('../scripts/init-secrets.ts')
-      createLocalSecrets()
+      await createLocalSecrets()
       const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
       const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
       await db.query(
