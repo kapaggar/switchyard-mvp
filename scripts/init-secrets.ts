@@ -62,6 +62,6 @@ export async function createLocalSecrets() {
     relayKey: rand(),
     gatewayKey: rand(),
   })
-  write('enrollment.json', creds)
+  if (!hosted) write('enrollment.json', creds)
   return dir
 }

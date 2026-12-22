@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomBytes, scryptSync } from 'node:crypto'
 import { Client } from 'pg'
@@ -54,6 +54,14 @@ function applyConsoleSecrets(cfg: any) {
   cfg.hostedConfigured = ready
 }
 
+function payloadForDb(cfg: any) {
+  const copy = structuredClone(cfg)
+  for (const u of Object.values(copy.users || {}) as any[]) {
+    if (u && typeof u === 'object') delete u.totp
+  }
+  return copy
+}
+
 async function hasTable(db: Client, name: string) {
   const row = (await db.query('SELECT to_regclass($1) AS t', ['public.' + name])).rows[0]
   return !!row?.t
@@ -95,24 +103,31 @@ export async function prepareHosted() {
     setup_owner text
   )`)
     await db.query('ALTER TABLE hosted_private ADD COLUMN IF NOT EXISTS setup_owner text')
-    const saved = (await db.query('SELECT payload, enrollment, setup_open FROM hosted_private WHERE id=1')).rows[0]
+    const saved = (await db.query('SELECT payload, setup_open FROM hosted_private WHERE id=1')).rows[0]
     if (saved) {
       writeSecret('private.json', saved.payload)
     } else {
       const { createLocalSecrets } = await import('../scripts/init-secrets.ts')
       await createLocalSecrets()
+      try {
+        unlinkSync(dir + '/enrollment.json')
+      } catch {
+        // Hosted console credentials come from App Secrets, not enrollment files.
+      }
       const payload = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
-      const enrollment = JSON.parse(readFileSync(dir + '/enrollment.json', 'utf8'))
       await db.query(
         'INSERT INTO hosted_private(id, payload, enrollment, setup_open) VALUES (1, $1::jsonb, $2::jsonb, false)',
-        [JSON.stringify(payload), JSON.stringify(enrollment)],
+        [JSON.stringify(payloadForDb(payload)), '{}'],
       )
     }
 
     const cfg = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
     applyConsoleSecrets(cfg)
     writeSecret('private.json', cfg)
-    await db.query('UPDATE hosted_private SET payload=$1::jsonb, setup_open=false WHERE id=1', [JSON.stringify(cfg)])
+    await db.query(
+      'UPDATE hosted_private SET payload=$1::jsonb, enrollment=$2::jsonb, setup_open=false WHERE id=1',
+      [JSON.stringify(payloadForDb(cfg)), '{}'],
+    )
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
     let appUrl = ownerUrl
     const needsSchema = !(await hasTable(db, 'endpoints'))

@@ -26,12 +26,6 @@ function bootReason(error: unknown) {
   return 'boot_failed'
 }
 
-function bootDetail(error: unknown) {
-  const code =
-    error && typeof error === 'object' && 'code' in error ? String((error as { code?: string }).code || '') : ''
-  return /^[A-Z0-9_]{1,32}$/.test(code) ? { pg: code } : {}
-}
-
 function appPromise() {
   if (!boot) {
     boot = (async () => {
@@ -58,7 +52,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!res.headersSent) {
       res.statusCode = 503
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e), ...bootDetail(e) }))
+      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e) }))
     }
   }
 }
