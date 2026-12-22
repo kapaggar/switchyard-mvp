@@ -6,7 +6,8 @@ import type { PoolClient } from 'pg'
 import { digest, requireIt, stable, isId } from './util.ts'
 export const env = process.env
 export const hosted = env.SWITCHYARD_HOST === 'apps' || !!env.CURSOR_APP_ID
-export const serverlessRuntime = hosted && (!!env.VERCEL || !!env.AWS_LAMBDA_FUNCTION_NAME)
+export const serverlessRuntime =
+  hosted && (!!env.VERCEL || !!env.AWS_LAMBDA_FUNCTION_NAME || !!env.CURSOR_APP_ID)
 export const dir = resolve(env.STATE_DIR || '.state')
 if ((env.TEST_LOST_ACK === '1' || env.TEST_QUOTAS === '1') && !dir.startsWith('/tmp/switchyard-test-'))
   throw Error('Test switches require an isolated temporary state directory.')

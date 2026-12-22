@@ -25,6 +25,8 @@ function bootReason(error: unknown) {
   if (message.includes('Invalid DB password format')) return 'hosted_secrets_invalid'
   if (message.includes('syntax error') || message.includes('unterminated')) return 'schema_sql_invalid'
   if (message.includes('ERR_REQUIRE_ESM')) return 'esm_import_failed'
+  if (message.includes('hosted_secrets_invalid')) return 'hosted_secrets_invalid'
+  if (/Cannot convert undefined|private\.json|cfg\.spaces/i.test(message)) return 'hosted_secrets_invalid'
   return 'boot_failed'
 }
 
