@@ -54,28 +54,47 @@ function applyConsoleSecrets(cfg: any) {
   cfg.hostedConfigured = ready
 }
 
-function createHostedBootstrap(dir: string) {
-  const rand = (n = 32) => randomBytes(n).toString('base64url')
-  const space = () => ({
+function hostedSecret(n = 43) {
+  let s = randomBytes(n).toString('base64url')
+  if (s.length < 40) s += randomBytes(16).toString('base64url')
+  return s.slice(0, Math.min(60, Math.max(40, s.length)))
+}
+
+function workspaceSpace() {
+  return {
     keys: Object.fromEntries(
       Array.from({ length: 12 }, (_, i) => [
         'build_' + (i + 1),
         'whsec_' + randomBytes(32).toString('base64'),
       ]),
     ),
-    dataKey: rand(),
-  })
+    dataKey: hostedSecret(),
+  }
+}
+
+function ensureHostedSecrets(cfg: any) {
+  if (!cfg || typeof cfg !== 'object') throw Error('hosted_secrets_invalid')
+  if (!cfg.spaces || typeof cfg.spaces !== 'object' || !Object.keys(cfg.spaces).length) {
+    cfg.spaces = { sandbox: workspaceSpace(), second: workspaceSpace() }
+  }
+  for (const key of ['mac', 'localDatabase', 'appDatabase', 'relayKey', 'gatewayKey']) {
+    if (typeof cfg[key] !== 'string' || !/^[a-zA-Z0-9_-]{40,60}$/.test(cfg[key])) cfg[key] = hostedSecret()
+  }
+  if (!cfg.users || typeof cfg.users !== 'object') cfg.users = {}
+}
+
+function createHostedBootstrap(dir: string) {
   writeFileSync(
     dir + '/private.json',
     JSON.stringify(
       {
         users: {},
-        spaces: { sandbox: space(), second: space() },
-        mac: rand(),
-        localDatabase: rand(),
-        appDatabase: rand(),
-        relayKey: rand(),
-        gatewayKey: rand(),
+        spaces: { sandbox: workspaceSpace(), second: workspaceSpace() },
+        mac: hostedSecret(),
+        localDatabase: hostedSecret(),
+        appDatabase: hostedSecret(),
+        relayKey: hostedSecret(),
+        gatewayKey: hostedSecret(),
         hostedConfigured: false,
       },
       null,
@@ -195,6 +214,7 @@ export async function prepareHosted() {
     }
 
     const cfg = JSON.parse(readFileSync(dir + '/private.json', 'utf8'))
+    ensureHostedSecrets(cfg)
     applyConsoleSecrets(cfg)
     writeSecret('private.json', cfg)
     await db.query(
