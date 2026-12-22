@@ -1,14 +1,14 @@
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { randomBytes, scryptSync } from 'node:crypto'
-import { Secret } from 'otpauth'
 import { resolve } from 'node:path'
 
 /** Create private.json and enrollment.json under STATE_DIR when they are missing. */
-export function createLocalSecrets() {
+export async function createLocalSecrets() {
   process.umask(0o077)
   const dir = resolve(process.env.STATE_DIR || '.state')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   if (existsSync(dir + '/private.json')) return dir
+  const { Secret } = await import('otpauth')
   const rand = (n = 32) => randomBytes(n).toString('base64url')
   const hosted = process.env.SWITCHYARD_HOST === 'apps'
   const account = () => 'u' + randomBytes(9).toString('hex')
