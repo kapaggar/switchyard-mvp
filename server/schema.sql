@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS purges (space text NOT NULL,job_id uuid PRIMARY KEY,e
 DO $$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['endpoints','events','feed','drafts','versions','runs','effects','audit','commands','purges']
+ FOREACH t IN ARRAY ARRAY['endpoints','events','feed','drafts','versions','runs','effects','audit','commands','purges','lookup']
  LOOP
  EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
  EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);

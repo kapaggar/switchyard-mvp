@@ -98,6 +98,30 @@ async function hasTable(db: Client, name: string) {
   return !!row?.t
 }
 
+async function switchyardRoleExists(db: Client) {
+  return !!(await db.query("SELECT FROM pg_roles WHERE rolname='switchyard'")).rowCount
+}
+
+function switchyardDatabaseUrl(ownerUrl: string, password: string) {
+  const rewritten = new URL(ownerUrl.replace(/^postgres:/, 'postgresql:'))
+  rewritten.username = 'switchyard'
+  rewritten.password = password
+  return rewritten.toString().replace(/^postgresql:/, 'postgres:')
+}
+
+async function assertSwitchyardRuntime(url: string) {
+  const probe = new Client({ connectionString: url, ssl: ssl(url) })
+  await probe.connect()
+  try {
+    const identity = (
+      await probe.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user')
+    ).rows[0]
+    if (!identity || identity.rolsuper || identity.rolbypassrls) throw Error('unsafe_database_role')
+  } finally {
+    await probe.end()
+  }
+}
+
 /** Provision hosted Postgres state, write private.json, and set DATABASE_URL for the app role. */
 export async function prepareHosted() {
   process.umask(0o077)
@@ -154,35 +178,32 @@ export async function prepareHosted() {
       [JSON.stringify(payloadForDb(cfg)), '{}'],
     )
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
-    let appUrl = ownerUrl
     const needsSchema = !(await hasTable(db, 'endpoints'))
     const needsSessions = !(await hasTable(db, 'console_sessions'))
-    try {
-      if (!(await db.query("SELECT FROM pg_roles WHERE rolname='switchyard'")).rowCount) {
-        await db.query("CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
-      } else {
-        await db.query("ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'")
+    if (!(await switchyardRoleExists(db))) {
+      try {
+        await db.query(
+          "CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'",
+        )
+      } catch {
+        if (!(await switchyardRoleExists(db))) throw Error('hosted_database_role_missing')
       }
-      if (needsSchema) await db.query(schemaSql)
-      if (needsSessions) await db.query(consoleSessionsSql)
-      const rewritten = new URL(ownerUrl.replace(/^postgres:/, 'postgresql:'))
-      rewritten.username = 'switchyard'
-      rewritten.password = cfg.appDatabase
-      appUrl = rewritten.toString().replace(/^postgresql:/, 'postgres:')
-    } catch {
-      // Managed Postgres often rejects CREATE ROLE, including for its owner login.
-      const me = (await db.query('SELECT current_user AS name')).rows[0].name
-      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) throw Error('Unsupported database role name')
-      if (needsSchema) await db.query(schemaSql.replaceAll(' TO switchyard', ' TO ' + me))
-      if (needsSessions) await db.query(consoleSessionsSql.replaceAll(' TO switchyard', ' TO ' + me))
-      appUrl = ownerUrl
+    } else {
+      await db.query(
+        "ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'",
+      )
     }
+    if (needsSchema) await db.query(schemaSql)
+    if (needsSessions) await db.query(consoleSessionsSql)
+    await db.query(hostedHardeningSql)
     try {
       await db.query('REVOKE ALL ON hosted_private FROM switchyard')
       await db.query('GRANT SELECT (id, setup_open), UPDATE (setup_open) ON hosted_private TO switchyard')
     } catch {
-      // The fallback runtime role is the database owner and must keep full access for restart.
+      // hosted_private may not exist on non-hosted databases
     }
+    const appUrl = switchyardDatabaseUrl(ownerUrl, cfg.appDatabase)
+    await assertSwitchyardRuntime(appUrl)
     process.env.DATABASE_URL = appUrl
   } finally {
     await db.end()
