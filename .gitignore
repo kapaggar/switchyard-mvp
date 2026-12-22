@@ -9,3 +9,4 @@ out/
 *.pem
 enrollment.json
 private.json
+switchyard-mvp/
