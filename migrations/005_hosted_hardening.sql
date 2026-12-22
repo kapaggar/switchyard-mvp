@@ -4,6 +4,9 @@ DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['lookup']
  LOOP
+  IF to_regclass('public.' || t) IS NULL THEN
+   CONTINUE;
+  END IF;
   EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
   IF NOT EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename=t AND policyname='workspace') THEN
@@ -20,6 +23,9 @@ DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['console_sessions','totp_consumed']
  LOOP
+  IF to_regclass('public.' || t) IS NULL THEN
+   CONTINUE;
+  END IF;
   EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
   EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
   IF NOT EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename=t AND policyname='switchyard_app') THEN

@@ -102,6 +102,17 @@ async function switchyardRoleExists(db: Client) {
   return !!(await db.query("SELECT FROM pg_roles WHERE rolname='switchyard'")).rowCount
 }
 
+function runtimeOwnerUrl() {
+  return (
+    process.env.DATABASE_URL_UNPOOLED?.trim() ||
+    process.env.POSTGRES_URL_NON_POOLING?.trim() ||
+    process.env.OWNER_DATABASE_URL?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    ''
+  )
+}
+
 function switchyardDatabaseUrl(ownerUrl: string, password: string) {
   const rewritten = new URL(ownerUrl.replace(/^postgres:/, 'postgresql:'))
   rewritten.username = 'switchyard'
@@ -110,15 +121,28 @@ function switchyardDatabaseUrl(ownerUrl: string, password: string) {
 }
 
 async function assertSwitchyardRuntime(url: string) {
-  const probe = new Client({ connectionString: url, ssl: ssl(url) })
-  await probe.connect()
+  const probe = new Client({ connectionString: url, ssl: ssl(url), connectionTimeoutMillis: 15_000 })
   try {
+    await probe.connect()
     const identity = (
       await probe.query('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user')
     ).rows[0]
     if (!identity || identity.rolsuper || identity.rolbypassrls) throw Error('unsafe_database_role')
+  } catch (e: any) {
+    const message = e instanceof Error ? e.message : String(e)
+    if (message === 'unsafe_database_role') throw e
+    if (/password authentication failed|authentication failed/i.test(message)) throw Error('database_auth_failed')
+    if (
+      /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout expired|remaining connection slots|does not exist/i.test(message)
+    )
+      throw Error('database_connect_failed')
+    throw Error('hosted_database_role_missing')
   } finally {
-    await probe.end()
+    try {
+      await probe.end()
+    } catch {
+      // probe may never have connected
+    }
   }
 }
 
@@ -135,8 +159,8 @@ export async function prepareHosted() {
   const ownerUrl =
     process.env.OWNER_DATABASE_URL?.trim() ||
     process.env.DATABASE_URL_UNPOOLED?.trim() ||
-    process.env.DATABASE_URL?.trim() ||
     process.env.POSTGRES_URL_NON_POOLING?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
     process.env.POSTGRES_URL?.trim() ||
     process.env.POSTGRES_PRISMA_URL?.trim() ||
     ''
@@ -179,7 +203,8 @@ export async function prepareHosted() {
     )
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
     const needsSchema = !(await hasTable(db, 'endpoints'))
-    const needsSessions = !(await hasTable(db, 'console_sessions'))
+    const needsSessions =
+      !(await hasTable(db, 'console_sessions')) || !(await hasTable(db, 'totp_consumed'))
     if (!(await switchyardRoleExists(db))) {
       try {
         await db.query(
@@ -195,6 +220,7 @@ export async function prepareHosted() {
     }
     if (needsSchema) await db.query(schemaSql)
     if (needsSessions) await db.query(consoleSessionsSql)
+    await db.query(hostedSwitchyardGrantsSql)
     await db.query(hostedHardeningSql)
     try {
       await db.query('REVOKE ALL ON hosted_private FROM switchyard')
@@ -202,7 +228,8 @@ export async function prepareHosted() {
     } catch {
       // hosted_private may not exist on non-hosted databases
     }
-    const appUrl = switchyardDatabaseUrl(ownerUrl, cfg.appDatabase)
+    const runtimeUrl = runtimeOwnerUrl() || ownerUrl
+    const appUrl = switchyardDatabaseUrl(runtimeUrl, cfg.appDatabase)
     await assertSwitchyardRuntime(appUrl)
     process.env.DATABASE_URL = appUrl
   } finally {

@@ -147,6 +147,12 @@ class Pilot {
       schema_sql_invalid: 'The hosted database schema failed to apply. Republish from the latest main branch.',
       contracts_not_bundled: 'The hosted deploy is missing workflow contract files. Republish from the latest main branch.',
       boot_failed: 'The console failed to start on the host.',
+      hosted_database_role_missing:
+        'The hosted database application role is missing or cannot sign in. Republish from the latest main after this fix, or ask support to reset the app database.',
+      unsafe_database_role:
+        'The hosted app must not run as a database superuser. Republish after the latest main is live.',
+      hosted_secrets_invalid:
+        'Hosted private state on the database is invalid. Contact support or reset the app database.',
     }
     this.error = messages[e.message] || String(e.message).replaceAll('_', ' ')
   }
