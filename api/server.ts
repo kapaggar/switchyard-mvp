@@ -52,11 +52,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const app = await appPromise()
     app.server.emit('request', req, res)
   } catch (e: any) {
-    console.error('Switchyard boot failed', e?.stack || e?.message || e)
+    console.error('Switchyard boot failed', bootReason(e))
     if (!res.headersSent) {
       res.statusCode = 503
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e) }))
+      res.end(JSON.stringify({ code: 'unavailable' }))
     }
   }
 }

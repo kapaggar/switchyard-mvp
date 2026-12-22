@@ -1,10 +1,10 @@
 ID,Phase,Owner,State,Local evidence,Next gate
-W01,1A,Platform,Site pending,Three ingress sockets bound to loopback and wrong profiles rejected. systemd unit parses.,Install distinct private DNS and TLS boundaries. Verify firewall clock and service identities.
+W01,1A,Platform,Site pending,Three ingress sockets bound to loopback and wrong profiles rejected. Private Nginx TLS simulation and staged boot verified.,Install distinct private DNS and TLS boundaries. Verify firewall clock and service identities.
 W02,1A,Security,Review pending,Strict synthetic allowlists and credential canary in tests/integration.ts.,Approve field policy and allowable fixture set.
 W03,1A,Model engineering,Site pending,CPU intent and label evaluation with 12 input pairs. No remote fallback.,Measure approved weight license digest GPU capacity and latency on site.
 W04,1A,Backend,Verified locally,Owner migrations and forced RLS with two workspaces and pooled connections.,Review separation of bootstrap credentials from runtime access on site.
 W05,1A,Platform,Partial,Lockfile and npm CycloneDX inventory. Encrypted physical backup and restore tested.,Mirror and sign site release. Verify independent key recovery and archive policy. WAL is not configured.
-W06,1A,Backend,Verified locally,Password plus TOTP sessions. Role and CSRF rejection. Revocation stops live streams.,Bind real OIDC provider and test MFA claims and upstream deprovisioning.
+W06,1A,Backend,Verified locally,Password plus TOTP sessions. Role and CSRF rejection. Revocation stops live streams. Persistent sessions and TOTP replay tested across restarts.,Bind real OIDC provider and test MFA claims and upstream deprovisioning.
 W07,1A,Backend,Verified locally,One-time token issuance and digest lookup. Pause resume rotate and expiry tests.,Check proxy and monitoring logs contain no paths.
 W08,1A,Backend,Verified locally,Standard Webhooks library on bytes. Stale signatures bad signatures duplicate JSON oversized and compressed cases.,Run independent producer vectors and proxy framing tests.
 W09,1A,Backend,Verified locally,Atomic receipt feed and initial run. One canonical receipt under 100 retries. Conflict returns 409.,Recheck under target storage load.

@@ -10,8 +10,9 @@
   </div>
   <div class="signin">
    <div class="eyebrow">Workspace access</div><h2>Sign in</h2>
-   @if(sso){<a class="primary" href="/auth/sso">Continue with single sign-on</a>}
-   @else if(!configured){<p>Set the console usernames, passwords, and authenticator seeds in App Secrets, then reload.</p>}
+   @if(!apiReady){<button class="primary wide" (click)="reload()">Retry connection</button>}
+   @else if(!configured){<p>The service operator needs to finish configuring the console accounts.</p>}
+   @else if(sso){<a class="primary" href="/auth/sso">Continue with single sign-on</a>}
    @else {
    <form (submit)="$event.preventDefault();login()">
      <label>Username<input name="user" required autocomplete="username" [value]="name" (input)="change('name',$event)"></label>
@@ -20,6 +21,7 @@
      <button class="primary wide" [disabled]="busy">{{busy?'Signing in…':'Sign in →'}}</button>
    </form>}
    @if(error){<div class="warning" role="alert">{{error}}</div>}
+   @if(apiReady&&configured&&!sso){<small>Use the six digits currently shown in your authenticator app. The setup key is only for enrollment.</small>}
    <small>Internal pilot · Synthetic data only</small>
   </div>
  </div>

@@ -75,6 +75,7 @@ for (const [index, rate] of [10, 100].entries()) {
     times: number[] = [],
     pending = new Set<Promise<void>>()
   let failed = 0
+  const failures: Record<string, number> = {}
   for (let i = 0; i < count; i++) {
     const now = started + (i * 1000) / rate
     const delay = now - performance.now()
@@ -93,6 +94,7 @@ for (const [index, rate] of [10, 100].entries()) {
             })
         const message = (await r.json()) as any
         if (!r.ok) {
+          failures[r.status] = (failures[r.status] ?? 0) + 1
           failed++
           return
         }
@@ -106,6 +108,7 @@ for (const [index, rate] of [10, 100].entries()) {
         accepted++
         times.push(performance.now() - t)
       } catch {
+        failures.transport = (failures.transport ?? 0) + 1
         failed++
       }
     })()
@@ -120,6 +123,7 @@ for (const [index, rate] of [10, 100].entries()) {
     count,
     seconds: Math.round((performance.now() - started) / 1000),
     failed,
+    failures,
     p95_ms: pct(times, 0.95),
     p99_ms: pct(times, 0.99),
   }
@@ -155,6 +159,7 @@ console.log(
     sse_p95_ms: pct(feedTimes, 0.95),
   }),
 )
+assert.ok(Date.now() - t <= 600000, 'queue drain over 10 minutes')
 assert.equal(accepted, total)
 assert.equal(accepted, result.receipts)
 assert.equal(result.confirmed, nSigned)

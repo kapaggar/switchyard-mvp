@@ -1,4 +1,8 @@
-# Switchyard
+# Switchyard 0.2.0
+
+**Start here** · [Private deployment, startup diagnostics and installation](docs/deployment-v2.md)
+
+Run the Node application with `npm start`. Opening the compiled `public` directory by itself leaves authentication, webhook intake and workflows offline. The default installation stays on loopback. This distribution targets a persistent on-premises service and does not update an existing third-party hosted preview.
 
 A private, single-host webhook inspector and workflow runner for synthetic testing. This release implements the Phase 1A capture journey, the Phase 1B build-triage workflow and the Phase 1C verification harness. It starts without a cloud service, Docker, a GPU, or an external account. All processes bind to loopback. Only the private host administrator should have local shell access.
 
@@ -8,19 +12,20 @@ A private, single-host webhook inspector and workflow runner for synthetic testi
 
 Use an unprivileged account on a private Linux x86-64 host with glibc, Node.js 24.12 or later in the 24.x series, npm 11, Bash, GNU tar, and a writable private data directory on persistent storage. Node must support running TypeScript directly. The tested runtime is Node 24.24.0. All commands run in the extracted project root. The host must allow execution of the PostgreSQL binaries. Do not run the database as root.
 
-Choose **one** archive. Both contain the source, compiled Angular console, design contracts, tests, handover and runbook.
+Use the offline archive for installation. Use the GitHub branch for development.
 
-| Archive | How to prepare it |
+| Distribution | How to prepare it |
 | --- | --- |
-| `switchyard-linux-x64.tar.gz` | Includes pinned application, build and test dependencies and the Linux x64 PostgreSQL binaries. Run `tar -xzf switchyard-linux-x64.tar.gz` and `cd switchyard-mvp`. No package downloads required. Node and Chromium are host prerequisites for runtime and browser tests respectively. |
-| `switchyard-mvp.zip` | Run `unzip switchyard-mvp.zip` and `cd switchyard-mvp`. Install from an approved npm registry with `npm ci --ignore-scripts --no-audit --no-fund`. Include dev and optional packages. Build the console with `npm run build` after edits. |
+| `switchyard-0.2.0-linux-x64.tar.gz` | Includes the compiled UI, runtime, private deployment files, tests, locked dependencies and the Linux x64 PostgreSQL binaries. Run `tar -xzf switchyard-0.2.0-linux-x64.tar.gz` and `cd switchyard-mvp`. No package downloads required. Node and Chromium are host prerequisites for runtime and browser tests respectively. |
+| GitHub | Use the `codex/on-prem-0.2` branch in `~/DIPI/switchyard-mvp`. Install from an approved npm registry with `npm ci --ignore-scripts --no-audit --no-fund`. Include dev and optional packages. Build the console with `npm run build` after edits. |
 
 Start the pilot and leave the process running.
 
 ```bash
 umask 077
 node --version
-npm run pilot
+npm run doctor
+npm start
 ```
 
 The launcher generates private configuration, starts PostgreSQL, applies the schema, checks the application role, and starts the UI, intake, workers and QA receiver. On the first start, allow time for database initialization. Open [the console](http://127.0.0.1:8080) on the same host. For a remote host, use an approved private tunnel with matching local and remote ports or follow the private TLS instructions in [operations](docs/operations.md). Do not change the bind address. A health check is available at `http://127.0.0.1:8080/health`.
@@ -29,7 +34,7 @@ The data directory defaults to `.state`. Set `STATE_DIR` to an absolute private 
 
 ## First sign-in
 
-The first launch creates `.state/enrollment.json` with independent, random passwords and TOTP seeds for each role. Open it only on the host in a protected local editor. Enroll each user separately in an authenticator with a six-digit code, SHA-1, 30-second interval and the corresponding Base32 seed. Use the generated password and current code. Each accepted code is single-use during a server session. Synchronize the clocks. Move the enrollment file into protected custody after setup. Keep `private.json` in place, readable only by the service account. A host administrator can access all locally provisioned secrets. Configure individual OIDC identities before multiuser rollout.
+By default, the first launch creates `.state/enrollment.json` with independent, random passwords and TOTP seeds for each role. Open it only on the host in a protected local editor. Enroll each user separately in an authenticator with a six-digit code, SHA-1, 30-second interval and the corresponding Base32 seed. Use the generated password and current code. Each accepted code is single-use across application restarts. Synchronize the clocks. Move the enrollment file into protected custody after setup. Keep `private.json` in place, readable only by the service account. A host administrator can access all locally provisioned secrets. Configure individual OIDC identities before multiuser rollout.
 
 | Login | Workspace | Permissions |
 | --- | --- | --- |
@@ -67,23 +72,16 @@ Create an **Unsigned lab** endpoint with **Synthetic preview**. Test it from the
 
 ## Engineering entry points
 
+The Git checkout includes Angular sources and the optional hosted adapter. The offline package contains the built console, runtime and on-premises tests. Use the checkout for a rebuild, the provider test or release packaging.
+
 - [Codex handover](CODEX-HANDOVER.md) and [original design](contracts/design/webhook-system-design.md)
 - [Operations and recovery](docs/operations.md), [release evidence](docs/verification.md), [W01–W30 tracker](docs/phase-1-evidence.csv)
 - [Original API](contracts/design/api/openapi.yaml), [workflow schemas](contracts/design/workflows/), [provisioning examples](deploy/)
 - `server/` contains NestJS and Fastify, HTTP receivers, a PostgreSQL queue and schema, an interpreter, a local model adapter and a QA sink. `web/` contains the Angular source. `scripts/` supplies build, launch, evaluation, sender and snapshot tooling.
 - `npm run check`, `npm test`, `npm run verify` and `npm run test:browser` are the fastest path to checking changes. See the full matrix for additional tests and prerequisites. Test scripts run independently of a manually started pilot. Run them sequentially.
 
-## Grok Bot Apps profile
+## Optional hosted adapter
 
-The loopback pilot above stays the reference installation. Grok Bot Apps expose one HTTPS hostname, inject `PORT` and `DATABASE_URL`, and provision Postgres when `cursor-app.json` declares `"database": "postgres"`. `npm start` detects that hosted shape and runs `scripts/hosted.ts`.
+The private service is the default. Only the Git checkout includes the adapter. The original Apps profile remains separate in `api/` and `migrations/`. A provider deployment that requires a listening process must explicitly use `npm run start:apps`. The serverless handler still uses `api/server.ts`. Do not set provider environment variables on the private host. The adapter shares a single hostname and the provider state table. It has different ownership requirements from the private database and must use a separate database. Serverless mode does not provide a continuously running worker or an on-premises QA receiver. A public preview can receive webhook requests without console sign-in. Avoid enabling it for private testing.
 
-Hosted deviations from the private three-listener design:
-
-- Console, signed intake and lab intake share one hostname and are separated by path (`/`, `/h/{token}`, `/lab/{token}`).
-- The process binds `0.0.0.0` and reads `PORT`.
-- The QA sink stays on loopback and is not published.
-- Generated `private.json` is stored in Postgres table `hosted_private`, because the Apps filesystem is not durable.
-- Console sign-in on the hosted app uses App Secrets, not a web setup page: `SWITCHYARD_EDITOR_USER`, `SWITCHYARD_EDITOR_PASSWORD`, `SWITCHYARD_EDITOR_TOTP`, `SWITCHYARD_REVIEWER_USER`, `SWITCHYARD_REVIEWER_PASSWORD`, and `SWITCHYARD_REVIEWER_TOTP`. Choose usernames that are not the local pilot defaults.
-- Hosted `/health` reports only `{ "ok": true }` and does not disclose recovery mode.
-
-This hosted profile is a synthetic demo. It is not the on-prem TLS, identity or soak approval. A public Apps hostname can receive webhook traffic without a Grok Build sign-in. Console sign-in uses the App Secrets accounts. Use generated test events only.
+For details on what was reproduced on the GitHub baseline, see [the migration and validation record](docs/deployment-v2.md). No cloud credentials or legacy data are needed to start the local service.

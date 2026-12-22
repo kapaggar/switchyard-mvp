@@ -27,6 +27,27 @@ async function suite() {
   await other.call(l, 'GET', null, {}, 404)
   assert.deepEqual(await other.call(base), [])
   assert.equal((await db.query('SELECT id FROM endpoints')).rowCount, 0)
+  for (const table of ['lookup', 'app_sessions', 'app_totp_steps']) {
+    const outside = await db.query('SELECT count(*)::int AS n FROM ' + table)
+    assert.equal(outside.rows[0].n, 0)
+    const scoped = await tx(
+      'sandbox',
+      async (c) => (await c.query('SELECT DISTINCT space FROM ' + table)).rows,
+    )
+    assert.deepEqual(scoped, [{ space: 'sandbox' }])
+  }
+  const otherLab = await other.call(base, 'POST', labNew, {}, 201)
+  assert.equal((await fetch(otherLab.write_url)).status, 202)
+  const secondPage = await other.call(base + '/' + otherLab.endpoint.id + '/events')
+  assert.equal(secondPage.items.length, 1)
+  await call('/v1/events/' + secondPage.items[0].id, 'GET', null, {}, 404)
+  const otherSign = await other.call(base, 'POST', signedNew, {}, 201)
+  assert.equal((await send(otherSign.write_url, fixture)).status, 401)
+  assert.equal((await send(otherSign.write_url, fixture, id(), { ws: 'second' })).status, 202)
+  assert.equal((await fetch(origins.lab + '/lab/' + otherSign.write_url.split('/').pop())).status, 404)
+  console.log(
+    'PASS unscoped lookups hidden, isolated sessions and MFA ledger, signed and unsigned traffic in the second workspace',
+  )
   assert.equal((await call(l)).name, 'lab_probe')
   assert.equal((await call(base))[0].write_url, undefined)
   await call(l + '/drafts', 'POST', plans.rules, {}, 422)

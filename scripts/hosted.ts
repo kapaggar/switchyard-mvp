@@ -3,9 +3,15 @@ import { prepareHosted } from './hosted-setup.ts'
 
 await prepareHosted()
 
+const env = { ...process.env }
+for (const key of Object.keys(env))
+  if (
+    /^(OWNER_DATABASE_URL|POSTGRES_.*URL.*|DATABASE_URL_UNPOOLED|SWITCHYARD_(EDITOR|REVIEWER)_.*)$/.test(key)
+  )
+    delete env[key]
 const child = spawn(process.execPath, ['server/main.ts'], {
   stdio: 'inherit',
-  env: { ...process.env, SWITCHYARD_HOST: 'apps', DATABASE_URL: process.env.DATABASE_URL },
+  env,
 })
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig))
 process.exitCode = await new Promise<number>((resolve) => child.on('exit', (n) => resolve(n ?? 1)))

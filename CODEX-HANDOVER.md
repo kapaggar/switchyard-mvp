@@ -2,23 +2,40 @@
 
 Use this as the task prompt for a new Codex session. Work inside the supplied repository. If starting with only this prompt, extract the companion engineering pack under `contracts/design/` and place the PDF beside the project. If the supplied application already exists, **continue its implementation and validate it before replacing anything**. Preserve unrelated edits and existing data.
 
-## Start from this delivery
+## Open the tested branch
 
-The source ZIP and the Linux x64 offline archive contain the same application. Choose one and work from its extracted `switchyard-mvp` directory. The bundle already includes the editable equivalent of the PDF and the original contract pack. Read `README.md`, `docs/operations.md`, `docs/verification.md` and `docs/phase-1-evidence.csv`. Reproduce the local checks and close open release gates in dependency order. Do not discard the tested ingestion transaction, encrypted projection format, API compatibility, approval checks or idempotent effect ledger during refactoring. Preserve the no-download CPU mode as a deterministic test profile. Keep enterprise identity, model and network qualification separate from local test results.
-
-Start on a new, isolated state volume. Inspect `package.json` and the lock, verify the supplied checksum manifest, and use Node 24.12+ in the 24.x series. Install only for the source archive. Run the following sequence, resolving failures before continuing.
+From a workstation with GitHub access, start with this sequence for a new destination.
 
 ```bash
-# Source ZIP only
+mkdir -p "$HOME/DIPI"
+git clone --branch codex/on-prem-0.2 https://github.com/kapaggar/switchyard-mvp.git "$HOME/DIPI/switchyard-mvp"
+cd "$HOME/DIPI/switchyard-mvp"
+git status --short --branch
+```
+
+For an existing checkout, verify its origin and inspect `git status`. Fetch the remote and open the topic branch in a clean worktree if local changes are present. Never overwrite an existing checkout, runtime volume or secret file. Keep subsequent work local unless asked to publish. No provider preview, pull request, change to main, DNS update or system service installation is implied.
+
+## Start from this delivery
+
+Start with the 0.2 changes in `docs/deployment-v2.md`. Use the `codex/on-prem-0.2` branch in the authenticated Git checkout for development. The on-premises changes start at GitHub main commit `85aed91`. Keep that history and any newer changes intact. Use the offline archive to install the compiled release on an isolated Linux x64 host. The bundle already includes the editable equivalent of the PDF and the original contract pack. Read `README.md`, `docs/operations.md`, `docs/verification.md` and `docs/phase-1-evidence.csv`. Reproduce the local checks and close open release gates in dependency order. Do not discard the tested ingestion transaction, encrypted projection format, API compatibility, approval checks or idempotent effect ledger during refactoring. Preserve the no-download CPU mode as a deterministic test profile. Keep enterprise identity, model and network qualification separate from local test results.
+
+Start on a new, isolated state volume. Inspect `package.json` and the lock, verify the supplied checksum manifest, and use Node 24.12+ in the 24.x series. Install only for the Git checkout. Run the following sequence, resolving failures before continuing.
+
+```bash
+# Git checkout only
 npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+npm run test:adapter
 
 # Both distributions
 npm run check
-npm run build
+npm run doctor
 python3 contracts/design/tests/check.py
 npm test
 npm run evaluate
 npm run verify
+npm run test:site
+NGINX_BIN=/usr/sbin/nginx CHROMIUM_PATH=/usr/bin/chromium npm run test:tls
 npm run test:restart
 npm run test:gateway
 npm run test:recovery

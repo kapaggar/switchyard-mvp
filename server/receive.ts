@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Webhook } from 'standardwebhooks'
-import { addr, cfg, intake, mac, origins, ports, seal, env, hosted, hostAllowed, noteHost, requestHost } from './core.ts'
+import { addr, cfg, spaces, intake, mac, origins, ports, seal, env, hosted, hostAllowed, noteHost, requestHost } from './core.ts'
 import { requireIt, Rejection, strictJSON, id, digest, quota } from './util.ts'
 import { buildValid } from './workflow.ts'
 const routeQuota = quota(env.TEST_QUOTAS === '1' ? 250 : 50, 25),
@@ -102,10 +102,11 @@ export async function accept(kind: 'lab' | 'signed', raw: IncomingMessage, res: 
     requireIt(Number(headers['content-length'] || 0) <= 1048576, 413, 'too_large')
     const signed = kind === 'signed'
     const ep = (
-      await intake.query(
-        signed ? 'SELECT * FROM identify_hook($1)' : 'SELECT space FROM lookup WHERE hash=$1',
-        [hash],
-      )
+      await intake[kind].query('SELECT * FROM identify_route($1,$2,$3)', [
+        hash,
+        spaces,
+        signed ? 'standard-v1' : 'lab',
+      ])
     ).rows[0]
     const ws = ep?.space
     requireIt(ws, 404, 'not_found')
@@ -196,7 +197,7 @@ export async function accept(kind: 'lab' | 'signed', raw: IncomingMessage, res: 
       if (!data.projection && size) outcome = 'quarantined'
     }
     const result = (
-      await intake.query('SELECT * FROM record_hook($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [
+      await intake[kind].query('SELECT * FROM record_hook($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)', [
         ws,
         hash,
         eid,

@@ -3,6 +3,8 @@ import { NestFactory } from '@nestjs/core'
 import { Module } from '@nestjs/common'
 import { FastifyAdapter } from '@nestjs/platform-fastify'
 import { readFileSync, existsSync } from 'node:fs'
+import { verifyRuntime } from './boot.ts'
+import { spaces, tx } from './core.ts'
 import { api } from './api.ts'
 import { auth } from './auth.ts'
 import { workers } from './worker.ts'
@@ -48,10 +50,9 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
     abortOnError: false,
   })
   const app: any = adapter.getInstance()
-  const identity = (await db.query('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user'))
-    .rows[0]
-  requireIt(identity && !identity.rolsuper && !identity.rolbypassrls, 503, 'unsafe_database_role')
+  await verifyRuntime()
   const recovery = existsSync(dir + '/restore.hold')
+  if (recovery) for (const ws of spaces) await tx(ws, (c) => c.query('DELETE FROM app_sessions'))
   if (!serverlessRuntime) await maintenance(true)
   app.removeAllContentTypeParsers()
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, b, done) => {
@@ -65,7 +66,7 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
     const path = String(req.url || '').split('?')[0]
     const host = requestHost(req.headers)
     noteHost(host)
-    if (hosted && (path.startsWith('/h/') || path.startsWith('/lab/'))) {
+    if (!recovery && hosted && (path.startsWith('/h/') || path.startsWith('/lab/'))) {
       res.hijack()
       await accept(path.startsWith('/h/') ? 'signed' : 'lab', req.raw, res.raw)
       return
@@ -80,6 +81,8 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
     )
     if (!(hosted && path === '/health'))
       requireIt(hostAllowed(host, new URL(origins.console).host), 404, 'not_found')
+    if (!hosted && origins.console.startsWith('https:') && !['GET', 'HEAD'].includes(req.method))
+      requireIt(req.headers.origin === origins.console, 403, 'origin')
     if (req.headers.origin) requireIt(originAllowed(req.headers.origin, host), 403, 'origin')
   })
   const asset = (file: string, mime: string) => async (req, res) =>
@@ -90,6 +93,11 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
   app.get('/health', async () => {
     await db.query('SELECT 1')
     return hosted ? { ok: true } : { ok: true, recovery }
+  })
+  app.get('/ready', async (_req, res) => {
+    if (recovery) return res.code(503).send({ ready: false })
+    await db.query('SELECT 1')
+    return { ready: true }
   })
   app.get('/favicon.svg', asset('favicon.svg', 'image/svg+xml'))
   if (!recovery) {
@@ -108,10 +116,10 @@ export async function createSwitchyard(opts: { listen?: boolean } = {}): Promise
   let stopped = false
 
   const startBackground = () => {
-    if (recovery || env.WORKER_PAUSED === '1' || serverlessRuntime) return
+    if (recovery || serverlessRuntime) return
     if (listeners.length) return
     listeners = hosted ? [sinkServer()] : [sinkServer(), receiver('lab'), receiver('signed')]
-    stopWorkers = workers()
+    if (env.WORKER_PAUSED !== '1') stopWorkers = workers()
     timer = setInterval(
       () => void maintenance(true).catch(() => console.error('Retention sweep deferred')),
       600000,

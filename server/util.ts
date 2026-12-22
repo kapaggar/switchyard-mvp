@@ -26,7 +26,7 @@ export function exact(obj: any, keys: string[], optional: string[] = []) {
   )
 }
 export const read = (name: string) => {
-  const bundled = workflowContracts[name]
+  const bundled = process.env.SWITCHYARD_HOST === 'apps' ? workflowContracts[name] : undefined
   if (bundled !== undefined) return bundled
   return JSON.parse(readFileSync('contracts/design/workflows/' + name + '.json', 'utf8'))
 }
@@ -88,12 +88,10 @@ export function problem(err: any, reply: any) {
   if (status === 503 && !own)
     console.error('Service failure', String(err?.code || err?.name || 'unknown').slice(0, 32))
   if (status === 429) reply.header('retry-after', '2')
-  return reply
-    .code(status)
-    .send({
-      code: own ? err.message : status === 409 ? 'conflict' : status === 503 ? 'unavailable' : 'bad_request',
-      trace_id: id(),
-    })
+  return reply.code(status).send({
+    code: own ? err.message : status === 409 ? 'conflict' : status === 503 ? 'unavailable' : 'bad_request',
+    trace_id: id(),
+  })
 }
 export function quota(cap: number, perSecond: number) {
   const buckets = new Map<string, { value: number; t: number }>()

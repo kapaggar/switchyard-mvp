@@ -10,3 +10,13 @@ out/
 enrollment.json
 private.json
 switchyard-mvp/
+
+!.env.example
+*.swy
+*.key
+*.crt
+*.tgz
+*.tar.gz
+*.bundle
+*.deb
+*.zip

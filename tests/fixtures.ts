@@ -60,7 +60,11 @@ export async function signIn(name: string) {
 export async function send(url: string, body: any, mid = id(), options: any = {}) {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
   const now = new Date(Date.now() - (options.age || 0))
-  const sig = new Webhook(cfg.spaces.sandbox.keys[options.key || 'build_1']).sign(mid, now, raw)
+  const sig = new Webhook(cfg.spaces[options.ws || 'sandbox'].keys[options.key || 'build_1']).sign(
+    mid,
+    now,
+    raw,
+  )
   return fetch(url, {
     method: 'POST',
     headers: {

@@ -247,7 +247,7 @@ export function api(app: any) {
     out.write(': open\n\n')
     let last = Date.now()
     try {
-      while (!out.destroyed && alive(u)) {
+      while (!out.destroyed && (await alive(u))) {
         const rows = await tx(u.ws, async (c) => {
           const ep = await one(c, 'SELECT seq FROM endpoints WHERE id=$1', [eid])
           if (Number(ep.seq) === cursor) return []
@@ -340,7 +340,7 @@ export function api(app: any) {
     const { prior } = await tx(u.ws, load)
     const start = Date.now()
     const plan = await propose(b.instruction, prior?.plan, u.name)
-    requireIt(alive(u), 401, 'sign_in')
+    requireIt(await alive(u), 401, 'sign_in')
     const saved = await tx(u.ws, async (c) => {
       const { ep } = await load(c)
       const result = await save(c, u, ep, plan, [...new Set([...(prior?.contributors || []), u.name])])

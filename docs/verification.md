@@ -1,5 +1,24 @@
 # Release verification
 
+## Version 0.2 deployment checks
+
+See [the private deployment guide](deployment-v2.md). The original synthetic CPU numbers and the first short load run below are historical baseline observations. The current release is a new build. In addition to the original HTTP integration and logic tests, this revision passed the following checks.
+
+- `npm run test:site` verified secret-file setup, owner refusal, one-time authentication under concurrent login, session continuity and logout with an independently started PostgreSQL process.
+- `npm run test:tls` verified Nginx syntax and actual routing, strict origin and host handling, an HTML API failure and retry, browser sign-in, authoring, reviewer publication, a live workflow and a dry replay over HTTPS. It used temporary loopback hostnames, a test certificate and separate browser contexts.
+- A clean staged Linux installation passed `systemd-analyze verify`, two starts, checks for readiness, UI and API, persistent settings and two clean stops. No privileged host installation was performed.
+- The integration suite now covers workspace isolation for the routing index, stored sessions and TOTP ledger as well as signed and unsigned delivery in the second workspace.
+- `npm run test:adapter` exercised the provider entry point, generic unavailable response, a retry against fresh local PostgreSQL, login, protected capture and session continuity. This command requires the Git checkout.
+- The deployed Linux runtime excludes the cloud adapter and Angular build sources. Run `npm run build` in the Git checkout before packaging. The offline checks do not require package downloads.
+
+### Integrated branch load check
+
+The final short run on this branch scheduled 300 requests at 10/s and 1,000 at 100/s. It stored all 1,300 with zero request failures. All 130 signed runs finished and produced 130 confirmed notices, 130 receipt notifications and zero warnings. The baseline response p95 was 106 ms and p99 was 216 ms. Burst p95 was 3,996 ms and p99 was 4,448 ms. The offered ten-second burst took twelve seconds to finish. Signed feed p95 was 1,763 ms. The queue was empty at the first check after about 0.6 seconds.
+
+An earlier shared-pool test missed the two-second feed target. A subsequent trial with separate signed capacity alone had 11 unsuccessful responses. The final code also combines the per-workspace worker claim and lease acquisition into a single round trip. Two short checks with that change, including this GitHub-based run, passed. Burst performance varied substantially. The rate describes the offered workload, not a guaranteed sustained throughput. The full 65-minute test on the intended host and proxy is still required before opening the pilot to wider traffic.
+
+## Original baseline and regression commands
+
 **Decision** — Ready for an isolated synthetic pilot. Site deployment, enterprise identity, private model selection and independent sign-off remain open. This is a single-host implementation. The [backlog evidence matrix](phase-1-evidence.csv) tracks all 30 Phase 1 work items and assigns the remaining checks.
 
 ## Reproduce the tests
@@ -8,7 +27,7 @@ Use Linux x64, Node 24.x with direct TypeScript support, npm 11 and the locked d
 
 | Command | Scope and observed result |
 | --- | --- |
-| `sha256sum -c SHA256SUMS` | Verify the common project files supplied in both artifacts, excluding third-party dependencies. Check the outer artifact hash separately. |
+| `sha256sum -c SHA256SUMS` | Verify the files listed in the manifest for this distribution, excluding third-party dependencies. Check the outer artifact hash separately. |
 | `npm run check` and `npm run build` | Backend, scripts and tests type-checked. Angular templates compiled ahead of time and local assets built. |
 | `python3 contracts/design/tests/check.py` | Original pack checker passed four schemas, two plans, eleven fixture decisions, twelve prohibited plans, references for 29 API operations and 39 planning dependencies. |
 | `npm test` | All 15 Node tests passed. Includes the fixture decisions, negative compiler cases, duplicate-key and depth checks, bounded authoring and classification cases. |
@@ -19,7 +38,7 @@ Use Linux x64, Node 24.x with direct TypeScript support, npm 11 and the locked d
 | `npm run test:recovery` | A stopped embedded cluster was encrypted, one of two events was subsequently erased and the older archive was restored into an isolated volume. The erased item stayed hidden, the retained projection decrypted, corrupt input failed and ingress stayed closed. A repeat took approximately six seconds for restore and verification of two rows. This is not a recovery objective. |
 | `npm run evaluate` | CPU profile `cpu-v1` matched 50 of 50 scripted authoring cases and 200 of 200 label trials. All 12 pairs had 16 or 17 trials. See [per-pair evidence](cpu-evaluation.ndjson). |
 | `npm run test:load` | Short synthetic test with real storage and streamed updates. Results below. |
-| `systemd-analyze verify deploy/switchyard.service` | Static unit validation passed. Nginx, certificates, systemd lifecycle, service permissions and network controls must be exercised on the site host. |
+| `systemd-analyze verify deploy/switchyard.service` | Static unit validation passed. Site Nginx, certificates, systemd lifecycle, service permissions and network controls must be exercised on the site host. |
 
 ## What the numbers mean
 

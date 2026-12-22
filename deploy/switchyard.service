@@ -10,7 +10,7 @@ Group=switchyard
 WorkingDirectory=/opt/switchyard
 EnvironmentFile=/etc/switchyard/pilot.env
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/env node /opt/switchyard/scripts/pilot.ts
+ExecStart=/usr/bin/env node /opt/switchyard/scripts/start.mjs
 TimeoutStopSec=90
 KillMode=mixed
 Restart=on-failure

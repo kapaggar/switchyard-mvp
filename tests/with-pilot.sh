@@ -16,7 +16,7 @@ function cleanup_test_pilot(){
  fi
 }
 trap cleanup_test_pilot EXIT
-node scripts/pilot.ts &
+node scripts/start.mjs &
 pilot_pid=$!
 for i in $(seq 1 160);do
  if curl -f -s "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null;then break;fi

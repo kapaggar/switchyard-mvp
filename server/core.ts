@@ -5,7 +5,7 @@ import { Pool } from 'pg'
 import type { PoolClient } from 'pg'
 import { digest, requireIt, stable, isId } from './util.ts'
 export const env = process.env
-export const hosted = env.SWITCHYARD_HOST === 'apps' || !!env.CURSOR_APP_ID
+export const hosted = env.SWITCHYARD_HOST === 'apps'
 export const serverlessRuntime =
   hosted && (!!env.VERCEL || !!env.AWS_LAMBDA_FUNCTION_NAME || !!env.CURSOR_APP_ID)
 export const dir = resolve(env.STATE_DIR || '.state')
@@ -21,7 +21,7 @@ if (
   throw Error('Set private.json permissions to 0600')
 export const spaces = Object.keys(cfg.spaces)
 export const ports = {
-  console: +(env.CONSOLE_PORT || env.PORT || 8080),
+  console: +(env.CONSOLE_PORT || (hosted && env.PORT) || 8080),
   signed: +(env.SIGNED_PORT || 8081),
   lab: +(env.LAB_PORT || 8082),
   sink: +(env.SINK_PORT || 8083),
@@ -39,7 +39,8 @@ const localOrigins = {
 function currentOrigin() {
   if (!hosted) return localOrigins.console
   if (env.APP_ORIGIN) return env.APP_ORIGIN
-  if (publicHost.startsWith('127.0.0.1:') || publicHost.startsWith('localhost:')) return 'http://' + publicHost
+  if (publicHost.startsWith('127.0.0.1:') || publicHost.startsWith('localhost:'))
+    return 'http://' + publicHost
   if (publicHost) return 'https://' + publicHost
   return hostedOrigin
 }
@@ -65,6 +66,7 @@ export const loopback = '127.0.0.1'
 export const addr = hosted ? '0.0.0.0' : loopback
 export let publicHost = hosted ? new URL(hostedOrigin).host : ''
 export function requestHost(headers: { host?: string; 'x-forwarded-host'?: string | string[] }) {
+  if (!hosted) return headers.host
   const forwarded = headers['x-forwarded-host']
   const value = Array.isArray(forwarded) ? forwarded[0] : forwarded
   const first = String(value || '')
@@ -74,7 +76,7 @@ export function requestHost(headers: { host?: string; 'x-forwarded-host'?: strin
 }
 function hostedPublicHost(host: string) {
   return (
-    host.endsWith('.apps.grok.bot') ||
+    host === new URL(hostedOrigin).host ||
     (!!env.APP_HOST && host === env.APP_HOST) ||
     (!!env.CURSOR_APP_HOST && host === env.CURSOR_APP_HOST)
   )
@@ -84,11 +86,7 @@ export function hostAllowed(host: string | undefined, expected: string) {
   if (host === expected) return true
   if (!hosted) return false
   return (
-    hostedPublicHost(host) ||
-    host === '127.0.0.1:' + ports.console ||
-    host === 'localhost:' + ports.console ||
-    // The Apps gate already selected this process; the backend Host may be the provider address.
-    !!env.CURSOR_APP_ID
+    hostedPublicHost(host) || host === '127.0.0.1:' + ports.console || host === 'localhost:' + ports.console
   )
 }
 export function noteHost(host: string | undefined) {
@@ -108,8 +106,16 @@ export function originAllowed(origin: string | undefined, reqHost?: string) {
   }
 }
 export const cookieSecure = hosted || origins.console.startsWith('https:')
+function fromFile() {
+  if (!env.DATABASE_URL_FILE) return
+  if (statSync(env.DATABASE_URL_FILE).mode & 0o077) throw Error('Protect the database secret with mode 0600')
+  const dsn = readFileSync(env.DATABASE_URL_FILE, 'utf8').trim()
+  if (!dsn) throw Error('Empty database secret')
+  return dsn
+}
 export const dsn =
   env.DATABASE_URL ||
+  fromFile() ||
   'postgres://switchyard:' + cfg.appDatabase + '@127.0.0.1:' + (env.PG_PORT || 55438) + '/postgres'
 function mk(max: number) {
   const pool = new Pool({
@@ -118,15 +124,24 @@ function mk(max: number) {
     connectionTimeoutMillis: serverlessRuntime ? 12000 : 3000,
     idleTimeoutMillis: serverlessRuntime ? 5000 : 15000,
     statement_timeout: serverlessRuntime ? 15000 : 5000,
-    ssl: /127\.0\.0\.1|localhost/.test(dsn) ? undefined : { rejectUnauthorized: true },
+    ssl: ['127.0.0.1', '[::1]', 'localhost'].includes(new URL(dsn).hostname)
+      ? undefined
+      : { rejectUnauthorized: true },
   })
   pool.on('error', () => console.error('Database connection interrupted'))
   return pool
 }
-const caps = serverlessRuntime ? { db: 2, intake: 2, work: 1 } : { db: 12, intake: 16, work: 8 }
-export const db = mk(caps.db),
-  intake = mk(caps.intake),
-  work = mk(caps.work)
+export const db = mk(serverlessRuntime ? 2 : 12),
+  // Keep the 16-connection intake budget. A lab burst must not exhaust
+  // the signed workflow listener's PostgreSQL connections.
+  intake = {
+    lab: mk(serverlessRuntime ? 1 : 12),
+    signed: mk(serverlessRuntime ? 1 : 4),
+    async end() {
+      await Promise.all([this.lab.end(), this.signed.end()])
+    },
+  },
+  work = mk(serverlessRuntime ? 1 : 8)
 export type DB = PoolClient
 export type User = { name: string; ws: string; roles: string[] }
 export function role(u: User, ...roles: string[]) {

@@ -26,8 +26,9 @@ const fixture = { kind: 'build.failed', stage: 'integration', signal: 'runner_of
 class Pilot {
   zone = inject(NgZone)
   ready = false
-  sso = false
   configured = true
+  apiReady = false
+  sso = false
   me: any = null
   name = ''
   password = ''
@@ -79,8 +80,10 @@ class Pilot {
   ngOnInit() {
     this.run(async () => {
       const config = await this.request('/auth/config')
-      this.sso = config.sso
+      if (typeof config.sso !== 'boolean') throw Error('api_missing')
       this.configured = config.configured !== false
+      this.apiReady = true
+      this.sso = config.sso
       try {
         await this.loadUser()
       } catch (e) {
@@ -89,6 +92,9 @@ class Pilot {
         this.ready = true
       }
     })
+  }
+  reload() {
+    location.reload()
   }
   has(r: string) {
     return this.me?.roles.includes(r)
@@ -103,16 +109,13 @@ class Pilot {
       },
       body: body ? JSON.stringify(body) : undefined,
     })
-    const raw = await response.text()
-    let data: any
-    try {
-      data = raw ? JSON.parse(raw) : {}
-    } catch {
-      throw Error('console_unreachable')
-    }
+    if (!response.headers.get('content-type')?.includes('application/json')) throw Error('api_missing')
+    const data = await response.json().catch(() => {
+      throw Error('api_missing')
+    })
     if (!response.ok) {
       if (response.status === 401 && this.me) this.clearSession()
-      throw Error(data.reason || data.code || 'request_failed')
+      throw Error(data.code || 'request_failed')
     }
     return data
   }
@@ -131,6 +134,12 @@ class Pilot {
   }
   fail(e: any) {
     const messages: any = {
+      api_missing:
+        'The console cannot reach its Node API. Check that the private proxy routes both the console and API to the running service.',
+      unavailable: 'The service is unavailable. Ask the operator to check readiness and the service logs.',
+      not_found: this.apiReady
+        ? 'This item is unavailable.'
+        : 'The console API is offline or in recovery. Check service readiness.',
       credentials: 'Check your credentials and use a fresh six-digit code.',
       stale_revision: 'This item changed. Refresh before trying again.',
       conflict: 'This signing alias is already bound. Choose another alias.',
@@ -139,20 +148,6 @@ class Pilot {
       expired: 'The retained input has expired.',
       unsupported_intent: 'Use a build-triage instruction or edit the plan manually.',
       sign_in: 'Your session ended. Please sign in again.',
-      console_unreachable: 'The console API did not respond. If this just happened after publish, wait for the new version to finish deploying and try again.',
-      database_url_missing: 'The hosted app could not read DATABASE_URL. Republish after the platform database is attached.',
-      database_connect_failed: 'The hosted app could not reach its Postgres database.',
-      database_auth_failed: 'The hosted app could not authenticate to Postgres.',
-      schema_not_bundled: 'The hosted deploy is missing database schema files. Republish from the latest main branch.',
-      schema_sql_invalid: 'The hosted database schema failed to apply. Republish from the latest main branch.',
-      contracts_not_bundled: 'The hosted deploy is missing workflow contract files. Republish from the latest main branch.',
-      boot_failed: 'The console failed to start on the host.',
-      hosted_database_role_missing:
-        'The hosted database application role is missing or cannot sign in. Republish from the latest main after this fix, or ask support to reset the app database.',
-      unsafe_database_role:
-        'The hosted app must not run as a database superuser. Republish after the latest main is live.',
-      hosted_secrets_invalid:
-        'Hosted private state on the database is invalid. Contact support or reset the app database.',
     }
     this.error = messages[e.message] || String(e.message).replaceAll('_', ' ')
   }

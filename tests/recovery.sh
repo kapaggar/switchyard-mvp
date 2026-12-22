@@ -21,7 +21,7 @@ finish_recovery_test(){
 }
 trap finish_recovery_test EXIT
 run_stage(){
- node scripts/pilot.ts &
+ node scripts/start.mjs &
  pilot_pid=$!
  for _ in $(seq 1 200);do
   if curl -fs "http://127.0.0.1:$CONSOLE_PORT/health" >/dev/null;then break;fi

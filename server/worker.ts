@@ -1,4 +1,4 @@
-import { tx, work, one, open, mac, spaces, policy } from './core.ts'
+import { tx, work, open, mac, spaces, policy } from './core.ts'
 import { digest, stable, wait } from './util.ts'
 import { evaluate, compile } from './workflow.ts'
 import { classify } from './model.ts'
@@ -7,27 +7,15 @@ const backoff = [5, 30, 120, 600]
 let next = 0,
   stopped = false
 const active = new Set<Promise<any>>()
-async function claim(ws: string) {
-  return tx(
-    ws,
-    async (c) => {
-      const lock = (
-        await c.query(`SELECT r.run_id FROM runs r JOIN events e ON r.event_id=e.id JOIN endpoints ep ON e.endpoint_id=ep.id
-   WHERE r.state IN ('ready','retry_wait','running') AND (r.state!='running' OR r.lease_until<now()) AND r.available_at<=now()
-   AND ep.active AND ep.expires_at>now() AND NOT e.erased AND NOT r.dry_run
-   ORDER BY r.available_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED`)
-      ).rows[0]
-      if (!lock) return
-      return one(
-        c,
-        `UPDATE runs r SET generation=generation+1,state='running',lease_until=now()+interval '30 seconds'
-    FROM events e,versions v WHERE r.run_id=$1 AND r.event_id=e.id AND v.version_id=r.version_id
-    RETURNING r.*,e.projection,e.received_at,e.endpoint_id,v.plan,v.policy`,
-        [lock.run_id],
-      )
-    },
-    work,
-  )
+async function claim() {
+  const start = next++ % spaces.length
+  const candidates = [...spaces.slice(start), ...spaces.slice(0, start)]
+  return (
+    await work.query(
+      'SELECT (c.job).*,c.projection,c.received_at,c.endpoint_id,c.plan,c.policy FROM claim_run($1) c',
+      [candidates],
+    )
+  ).rows[0]
 }
 const fenced = `run_id=$1 AND generation=$2 AND state='running' AND lease_until>now()`
 async function processRun(ws: string, r: any) {
@@ -133,16 +121,12 @@ async function processRun(ws: string, r: any) {
 async function loop() {
   while (!stopped) {
     try {
-      let ws = spaces[next++ % spaces.length],
-        r = await claim(ws)
-      if (!r && spaces.length > 1) {
-        ws = spaces[next++ % spaces.length]
-        r = await claim(ws)
-      }
+      const r = await claim()
       if (!r) {
         await wait(260 + Math.random() * 160)
         continue
       }
+      const ws = r.space
       // A single bounded work segment per lease. Network deadlines are at most 5 s.
       const timer = setInterval(
         () =>

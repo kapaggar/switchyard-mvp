@@ -1,6 +1,7 @@
 # The sample network must be replaced with the approved client subnets.
 allow 10.23.0.0/24;
 deny all;
+if ($ssl_server_name != $host) { return 421; }
 access_log off;
 error_log /dev/null;
 ssl_protocols TLSv1.2 TLSv1.3;
@@ -13,7 +14,7 @@ proxy_http_version 1.1;
 proxy_request_buffering off;
 proxy_buffering off;
 proxy_max_temp_file_size 0;
-proxy_set_header Host $host;
+proxy_set_header Host $http_host;
 proxy_set_header Connection "";
 proxy_set_header X-Forwarded-For "";
 proxy_set_header Forwarded "";

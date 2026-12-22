@@ -9,6 +9,8 @@ if (!process.env.DATABASE_URL && process.getuid?.() === 0)
   throw Error('Run the local PostgreSQL pilot as a non-root user.')
 const tool = (file: string) => execFileSync(process.execPath, [file], { stdio: 'inherit' })
 tool('scripts/init.ts')
+for (const key of Object.keys(process.env))
+  if (/^SWITCHYARD_(EDITOR|REVIEWER)_/.test(key)) delete process.env[key]
 if (!existsSync('public/app.js')) tool('scripts/build.mjs')
 let stop: () => void = () => {}
 if (!process.env.DATABASE_URL) {

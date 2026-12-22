@@ -28,7 +28,8 @@ if (
   !['save', 'restore'].includes(op) ||
   !targetArg ||
   !process.env.SNAPSHOT_KEY_FILE ||
-  process.env.DATABASE_URL
+  process.env.DATABASE_URL ||
+  process.env.DATABASE_URL_FILE
 )
   throw Error(
     'Specify save ARCHIVE or restore ARCHIVE NEW_DIRECTORY, plus SNAPSHOT_KEY_FILE for a local pilot.',

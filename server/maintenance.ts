@@ -45,6 +45,7 @@ export async function maintenance(restore = false) {
             .rows[0]
           if (row) await clear(c, event, row.endpoint_id)
         }
+      await c.query('DELETE FROM app_sessions WHERE expires_at<=now()')
       await c.query("DELETE FROM feed WHERE created_at<=now()-interval '1 hour'")
       await c.query("DELETE FROM commands WHERE created_at<=now()-interval '24 hours'")
       await c.query("DELETE FROM purges WHERE created_at<=now()-interval '7 days'")

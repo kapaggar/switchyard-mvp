@@ -2,24 +2,15 @@ import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { forbidden } from './sink.ts'
 import { readFileSync } from 'node:fs'
-import { cfg, settings, origins, env, tx, audit, mac, cookieSecure, originAllowed, requestHost, hosted, db } from './core.ts'
+import { cfg, hosted, spaces, settings, origins, env, tx, audit, mac } from './core.ts'
 import type { User } from './core.ts'
 import { token, quota, requireIt, exact, digest } from './util.ts'
-const secure = cookieSecure
+const secure = hosted || origins.console.startsWith('https:')
 const cookieName = secure ? '__Host-console' : 'dev-console'
 const limit = quota(30, 0.4),
   perUser = quota(8, 1 / 20)
-const sessions = new Map<string, any>(),
-  used = new Map<string, number>(),
-  pending = new Map<string, any>()
+const pending = new Map<string, any>()
 const sso = !!env.OIDC_ISSUER
-async function totpValidator(secret: string, code: string) {
-  const { TOTP } = await import('otpauth')
-  return new TOTP({ secret }).validate({ token: code, window: 1 })
-}
-async function oidc() {
-  return import('openid-client')
-}
 const cookie = (req: any, name: string) =>
   String(req.headers.cookie || '')
     .split(';')
@@ -27,95 +18,97 @@ const cookie = (req: any, name: string) =>
     .find((x) => x.startsWith(name + '='))
     ?.slice(name.length + 1) || ''
 const params = '; Path=/; HttpOnly; SameSite=Lax' + (secure ? '; Secure' : '')
+const scopeKey = (ws: string) => mac('session-space:' + ws).slice(0, 24)
+const binding = (entry: any) =>
+  mac(JSON.stringify([origins.console, env.OIDC_ISSUER || 'local', env.OIDC_CLIENT_ID, entry]))
 function lookup(req: any) {
-  return digest(cookie(req, cookieName))
+  const raw = cookie(req, cookieName)
+  const [prefix, value, ...excess] = raw.split('.')
+  if (excess.length || !value || !/^[a-zA-Z0-9_-]{43}$/.test(value)) return
+  const ws = spaces.find((x) => scopeKey(x) === prefix)
+  if (ws) return { ws, key: digest(raw), csrf: mac('csrf:' + raw) }
 }
-async function loadSession(key: string) {
-  if (!hosted) return sessions.get(key) || null
-  const row = (await db.query('SELECT payload FROM console_sessions WHERE key=$1 AND exp > now()', [key])).rows[0]
-  return row?.payload || null
-}
-async function storeSession(key: string, s: any) {
-  if (!hosted) {
-    sessions.set(key, s)
-    return
-  }
-  await db.query(
-    'INSERT INTO console_sessions(key, payload, exp) VALUES ($1,$2::jsonb,to_timestamp($3/1000.0)) ON CONFLICT (key) DO UPDATE SET payload=EXCLUDED.payload, exp=EXCLUDED.exp',
-    [key, JSON.stringify(s), s.exp],
+async function current(ref: { ws: string; key: string; csrf: string }) {
+  const row = await tx(
+    ref.ws,
+    async (c) =>
+      (
+        await c.query(
+          'SELECT login_name,binding,expires_at FROM app_sessions WHERE key_hash=$1 AND expires_at>now()',
+          [ref.key],
+        )
+      ).rows[0],
   )
+  if (!row) return
+  const entry = settings().users[row.login_name]
+  if (!entry || entry.disabled || entry.ws !== ref.ws || row.binding !== binding(entry)) return
+  return { ...ref, name: row.login_name, roles: entry.roles, exp: +row.expires_at }
 }
-async function dropSession(key: string) {
-  if (!hosted) {
-    sessions.delete(key)
-    return
-  }
-  await db.query('DELETE FROM console_sessions WHERE key=$1', [key])
-}
-async function lastTotpStep(name: string) {
-  if (!hosted) return used.get(name) || 0
-  const row = (await db.query('SELECT coalesce(max(step),0)::bigint AS s FROM totp_consumed WHERE name=$1', [name]))
-    .rows[0]
-  return Number(row.s)
-}
-async function markTotpStep(name: string, step: number) {
-  if (!hosted) {
-    used.set(name, step)
-    return
-  }
-  await db.query('INSERT INTO totp_consumed(name, step) VALUES ($1,$2) ON CONFLICT DO NOTHING', [name, step])
-}
-export function alive(s: any) {
-  const current = settings().users[s?.name]
-  return !!current && !current.disabled && s.exp > Date.now() && s.auth === mac(JSON.stringify(current))
+export async function alive(s: any) {
+  return !!s && s.exp > Date.now() && !!(await current(s))
 }
 export async function session(req: any) {
-  const s = await loadSession(lookup(req))
-  requireIt(s && alive(s), 401, 'sign_in')
-  if (!['GET', 'HEAD'].includes(req.method))
-    requireIt(
-      s.csrf === req.headers['x-csrf-token'] &&
-        originAllowed(req.headers.origin, requestHost(req.headers)),
-      403,
-      'csrf',
-    )
+  const ref = lookup(req)
+  const s = ref && (await current(ref))
+  requireIt(s, 401, 'sign_in')
+  if (!['GET', 'HEAD'].includes(req.method)) requireIt(s.csrf === req.headers['x-csrf-token'], 403, 'csrf')
   return s as User & { csrf: string; key: string }
 }
-async function issue(req: any, res: any, name: string, subject?: string, expires?: number) {
+async function issue(
+  req: any,
+  res: any,
+  name: string,
+  subject?: string,
+  expires?: number,
+  step?: number,
+  expected?: string,
+) {
   const u = settings().users[name]
-  requireIt(u && !u.disabled && cfg.spaces[u.ws] && (!subject || u.subject === subject), 403, 'access_denied')
-  const raw = token(32),
-    key = digest(raw)
-  const s = {
-    key,
-    name,
-    ws: u.ws,
-    roles: u.roles,
-    auth: mac(JSON.stringify(u)),
-    csrf: token(24),
-    exp: Math.min(Date.now() + 8 * 3600000, expires || Infinity),
-  }
-  await tx(s.ws, (c) => audit(c, s, 'session_started'))
-  await dropSession(lookup(req))
-  await storeSession(key, s)
-  res.header('set-cookie', cookieName + '=' + raw + params + '; Max-Age=28800')
+  requireIt(
+    u &&
+      !u.disabled &&
+      cfg.spaces[u.ws] &&
+      (!subject || u.subject === subject) &&
+      (!expected || expected === binding(u)),
+    403,
+    'access_denied',
+  )
+  const raw = scopeKey(u.ws) + '.' + token(32),
+    key = digest(raw),
+    old = lookup(req)
+  const exp = Math.min(Date.now() + 8 * 3600000, expires || Infinity)
+  const actor = { name, roles: u.roles, ws: u.ws }
+  await tx(u.ws, async (c) => {
+    if (step !== undefined) {
+      const claimed = await c.query(
+        'INSERT INTO app_totp_steps(space,actor,last_step) VALUES($1,$2,$3) ON CONFLICT(space,actor) DO UPDATE SET last_step=excluded.last_step WHERE app_totp_steps.last_step<excluded.last_step',
+        [u.ws, mac('totp:' + name), step],
+      )
+      requireIt(claimed.rowCount === 1, 401, 'credentials')
+    }
+    if (old && old.ws === u.ws) await c.query('DELETE FROM app_sessions WHERE key_hash=$1', [old.key])
+    await c.query(
+      'INSERT INTO app_sessions(space,key_hash,login_name,binding,expires_at) VALUES($1,$2,$3,$4,$5)',
+      [u.ws, key, name, binding(u), new Date(exp)],
+    )
+    await audit(c, actor, 'session_started')
+  })
+  if (old && old.ws !== u.ws)
+    await tx(old.ws, (c) => c.query('DELETE FROM app_sessions WHERE key_hash=$1', [old.key]))
+  res.header(
+    'set-cookie',
+    cookieName + '=' + raw + params + '; Max-Age=' + Math.max(1, Math.floor((exp - Date.now()) / 1000)),
+  )
 }
 const sweep = setInterval(() => {
-  for (const store of [sessions, pending]) for (const [k, v] of store) if (v.exp < Date.now()) store.delete(k)
-  if (hosted)
-  void db
-    .query('DELETE FROM console_sessions WHERE exp <= now()')
-    .catch(() => {})
+  for (const [k, v] of pending) if (v.exp < Date.now()) pending.delete(k)
 }, 30000)
 sweep.unref()
 export function auth(app: any) {
-  app.get('/auth/config', async () => ({
-    sso,
-    configured: !process.env.SWITCHYARD_HOST || process.env.SWITCHYARD_HOST !== 'apps' || !!settings().hostedConfigured,
-  }))
+  app.get('/auth/config', async () => (hosted ? { sso, configured: !!settings().hostedConfigured } : { sso }))
   app.post('/auth/login', async (req, res) => {
     requireIt(!sso, 403, 'local_disabled')
-    requireIt(originAllowed(req.headers.origin, requestHost(req.headers)), 403, 'origin')
+    requireIt(!req.headers.origin || req.headers.origin === origins.console, 403, 'origin')
     limit(req.ip)
     exact(req.body, ['name', 'password', 'code'])
     const { name, password, code } = req.body
@@ -135,23 +128,20 @@ export function auth(app: any) {
       N: 32768,
       maxmem: 64 * 1024 * 1024,
     })
-    const delta = u?.totp ? await totpValidator(u.totp, String(code)) : null
+    const { TOTP } = await import('otpauth')
+    const delta = u?.totp ? new TOTP({ secret: u.totp }).validate({ token: String(code), window: 1 }) : null
     const step = Math.floor(Date.now() / 30000) + (delta || 0)
     requireIt(
-      u?.hash &&
-        timingSafeEqual(actual, Buffer.from(u.hash, 'hex')) &&
-        delta !== null &&
-        step > (await lastTotpStep(name)),
+      u?.hash && timingSafeEqual(actual, Buffer.from(u.hash, 'hex')) && delta !== null,
       401,
       'credentials',
     )
-    await markTotpStep(name, step)
-    await issue(req, res, name)
+    await issue(req, res, name, undefined, undefined, step, binding(u))
     return { ok: true }
   })
   app.post('/auth/logout', async (req, res) => {
     const s = await session(req)
-    await dropSession(s.key)
+    await tx(s.ws, (c) => c.query('DELETE FROM app_sessions WHERE key_hash=$1', [s.key]))
     res.header('set-cookie', cookieName + '=' + params + '; Max-Age=0')
     return { ok: true }
   })
@@ -170,21 +160,21 @@ export function auth(app: any) {
   app.get('/auth/sso', async (req, res) => {
     requireIt(sso && secure, 403, 'sso_disabled')
     limit(req.ip)
-    const client = await oidc()
-    const config = await client.discovery(
+    const oidc = await import('openid-client')
+    const config = await oidc.discovery(
       new URL(env.OIDC_ISSUER!),
       env.OIDC_CLIENT_ID!,
       readFileSync(env.OIDC_SECRET_FILE!, 'utf8').trim(),
     )
-    const verifier = client.randomPKCECodeVerifier(),
-      cha = await client.calculatePKCECodeChallenge(verifier),
-      state = client.randomState(),
-      nonce = client.randomNonce(),
+    const verifier = oidc.randomPKCECodeVerifier(),
+      cha = await oidc.calculatePKCECodeChallenge(verifier),
+      state = oidc.randomState(),
+      nonce = oidc.randomNonce(),
       binding = token()
     pending.set(state, { config, verifier, nonce, binding, exp: Date.now() + 300000 })
     res.header('set-cookie', '__Host-oidc=' + binding + params + '; Max-Age=300')
     return res.redirect(
-      client.buildAuthorizationUrl(config, {
+      oidc.buildAuthorizationUrl(config, {
         response_type: 'code',
         scope: 'openid',
         redirect_uri: origins.console + '/auth/callback',
@@ -200,8 +190,8 @@ export function auth(app: any) {
       m = pending.get(state)
     requireIt(sso && m && m.exp > Date.now() && cookie(req, '__Host-oidc') === m.binding, 403, 'state')
     pending.delete(state)
-    const client = await oidc()
-    const t = await client.authorizationCodeGrant(m.config, new URL(req.url, origins.console), {
+    const oidc = await import('openid-client')
+    const t = await oidc.authorizationCodeGrant(m.config, new URL(req.url, origins.console), {
       pkceCodeVerifier: m.verifier,
       expectedState: state,
       expectedNonce: m.nonce,

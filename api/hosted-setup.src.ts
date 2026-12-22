@@ -6,7 +6,7 @@ import { Client } from 'pg'
 // @embedded-sql
 
 function ssl(url: string) {
-  if (/127\.0\.0\.1|localhost/.test(url)) return undefined
+  if (['127.0.0.1', '[::1]', 'localhost'].includes(new URL(url).hostname)) return undefined
   return { rejectUnauthorized: true }
 }
 
@@ -28,19 +28,28 @@ function applyConsoleSecrets(cfg: any) {
     editorUser !== reviewerUser &&
     !reserved.has(editorUser) &&
     !reserved.has(reviewerUser) &&
+    !Object.hasOwn(Object.prototype, editorUser) &&
+    !Object.hasOwn(Object.prototype, reviewerUser) &&
+    editorTotp !== reviewerTotp &&
     editorPassword.length >= 12 &&
     editorPassword.length < 128 &&
     reviewerPassword.length >= 12 &&
     reviewerPassword.length < 128 &&
     /^[A-Z2-7]{16,64}$/.test(editorTotp) &&
     /^[A-Z2-7]{16,64}$/.test(reviewerTotp)
-  const users: any = {}
+  const users: any = Object.create(null)
   if (ready) {
     for (const [user, password, totp, roles] of [
       [editorUser, editorPassword, editorTotp, 'viewer inspector editor operator'],
       [reviewerUser, reviewerPassword, reviewerTotp, 'viewer reviewer'],
     ] as const) {
-      const salt = randomBytes(16).toString('base64url')
+      // The binding includes the scrypt verifier. Reuse this user's existing
+      // random salt so an unchanged identity survives another cold start.
+      const oldSalt = cfg.users?.[user]?.salt
+      const salt =
+        typeof oldSalt === 'string' && /^[A-Za-z0-9_-]{22}$/.test(oldSalt)
+          ? oldSalt
+          : randomBytes(16).toString('base64url')
       users[user] = {
         salt,
         hash: scryptSync(password, salt, 32, { N: 32768, maxmem: 64 * 1024 * 1024 }).toString('hex'),
@@ -68,7 +77,7 @@ function workspaceSpace() {
         'whsec_' + randomBytes(32).toString('base64'),
       ]),
     ),
-    dataKey: hostedSecret(),
+    dataKey: randomBytes(32).toString('base64url'),
   }
 }
 
@@ -150,9 +159,12 @@ async function assertSwitchyardRuntime(url: string) {
   } catch (e: any) {
     const message = e instanceof Error ? e.message : String(e)
     if (message === 'unsafe_database_role') throw e
-    if (/password authentication failed|authentication failed/i.test(message)) throw Error('database_auth_failed')
+    if (/password authentication failed|authentication failed/i.test(message))
+      throw Error('database_auth_failed')
     if (
-      /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout expired|remaining connection slots|does not exist/i.test(message)
+      /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout expired|remaining connection slots|does not exist/i.test(
+        message,
+      )
     )
       throw Error('database_connect_failed')
     throw Error('hosted_database_role_missing')
@@ -193,6 +205,8 @@ export async function prepareHosted() {
   const db = new Client({ connectionString: ownerUrl, ssl: ssl(ownerUrl) })
   await db.connect()
   try {
+    await db.query('BEGIN')
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('switchyard_schema_v2'))")
     await db.query(`CREATE TABLE IF NOT EXISTS hosted_private (
     id int PRIMARY KEY CHECK (id = 1),
     payload jsonb NOT NULL,
@@ -222,36 +236,33 @@ export async function prepareHosted() {
       [JSON.stringify(payloadForDb(cfg)), '{}'],
     )
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
-    const needsSchema = !(await hasTable(db, 'endpoints'))
-    const needsSessions =
-      !(await hasTable(db, 'console_sessions')) || !(await hasTable(db, 'totp_consumed'))
+    const needsSchema =
+      !(await hasTable(db, 'app_sessions')) ||
+      !(await hasTable(db, 'app_totp_steps')) ||
+      !(await db.query("SELECT to_regprocedure('public.claim_run(text[])') IS NOT NULL AS ready")).rows[0]
+        .ready
+    const needsSessions = !(await hasTable(db, 'console_sessions')) || !(await hasTable(db, 'totp_consumed'))
     if (!(await switchyardRoleExists(db))) {
-      try {
-        await db.query(
-          "CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'",
-        )
-      } catch {
-        if (!(await switchyardRoleExists(db))) throw Error('hosted_database_role_missing')
-      }
-    } else {
       await db.query(
-        "ALTER ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'",
+        "CREATE ROLE switchyard LOGIN NOBYPASSRLS NOSUPERUSER PASSWORD '" + cfg.appDatabase + "'",
       )
     }
+    // Never change the cluster-wide login or its password during a cold start.
+    // Pre-existing credentials are checked by the restricted runtime probe.
     if (needsSchema) await db.query(schemaSql)
     if (needsSessions) await db.query(consoleSessionsSql)
     await db.query(hostedSwitchyardGrantsSql)
     await db.query(hostedHardeningSql)
-    try {
-      await db.query('REVOKE ALL ON hosted_private FROM switchyard')
-      await db.query('GRANT SELECT (id, setup_open), UPDATE (setup_open) ON hosted_private TO switchyard')
-    } catch {
-      // hosted_private may not exist on non-hosted databases
-    }
+    await db.query('REVOKE ALL ON hosted_private FROM switchyard')
+    await db.query('REVOKE ALL ON console_sessions,totp_consumed FROM switchyard')
+    await db.query('COMMIT')
     const runtimeUrl = runtimeOwnerUrl() || ownerUrl
     const appUrl = switchyardDatabaseUrl(runtimeUrl, cfg.appDatabase)
     await assertSwitchyardRuntime(appUrl)
     process.env.DATABASE_URL = appUrl
+  } catch (err) {
+    await db.query('ROLLBACK').catch(() => {})
+    throw err
   } finally {
     await db.end()
   }

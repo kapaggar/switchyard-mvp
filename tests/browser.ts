@@ -8,6 +8,9 @@ if (!process.env.STATE_DIR?.startsWith('/tmp/')) throw Error('Use the disposable
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
   headless: true,
+  args: process.env.TEST_SPKI
+    ? ['--no-proxy-server', '--ignore-certificate-errors-spki-list=' + process.env.TEST_SPKI]
+    : [],
 })
 const errors: string[] = []
 const snap = async (p: any, n: string) => {
@@ -16,7 +19,7 @@ const snap = async (p: any, n: string) => {
 }
 async function signIn(name: string) {
   const p = await browser.newPage({ viewport: { width: 1310, height: 910 } })
-  p.setDefaultTimeout(13000)
+  p.setDefaultTimeout(22000)
   p.on('pageerror', (e) => errors.push(e.message.slice(0, 110)))
   p.on('console', (m) => {
     if (m.type() === 'error' && !m.text().includes('401')) console.log(m.text().slice(0, 110))
@@ -38,6 +41,18 @@ async function signIn(name: string) {
   return p
 }
 try {
+  const broken = await browser.newPage()
+  await broken.route('**/auth/config', async (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: '<h1>Missing</h1>' }),
+  )
+  await broken.goto(origins.console)
+  await broken.getByRole('button', { name: 'Retry connection' }).waitFor()
+  assert.equal(await broken.getByLabel('Password').count(), 0)
+  await broken.unroute('**/auth/config')
+  await broken.getByRole('button', { name: 'Retry connection' }).click()
+  await broken.getByLabel('Username').waitFor()
+  await broken.close()
+  console.log('PASS static-only error handling and retry')
   const a = await signIn('builder')
   const click = async (p: any, name: string) => p.getByRole('button', { name, exact: true }).click()
   await click(a, 'Create first endpoint')

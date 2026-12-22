@@ -57,10 +57,21 @@ CREATE TABLE IF NOT EXISTS commands (
  result jsonb, created_at timestamptz DEFAULT now(), PRIMARY KEY(space,actor,key)
 );
 CREATE TABLE IF NOT EXISTS purges (space text NOT NULL,job_id uuid PRIMARY KEY,event_id uuid NOT NULL,created_at timestamptz DEFAULT now());
+-- The session cookie and CSRF token never enter the database.
+CREATE TABLE IF NOT EXISTS app_sessions(
+ space text NOT NULL, key_hash text NOT NULL, login_name text NOT NULL,
+ binding text NOT NULL, expires_at timestamptz NOT NULL,
+ PRIMARY KEY(space,key_hash)
+);
+CREATE INDEX IF NOT EXISTS session_expiry ON app_sessions(space,expires_at);
+CREATE TABLE IF NOT EXISTS app_totp_steps(
+ space text NOT NULL, actor text NOT NULL, last_step bigint NOT NULL,
+ PRIMARY KEY(space,actor)
+);
 DO $$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['endpoints','events','feed','drafts','versions','runs','effects','audit','commands','purges','lookup']
+ FOREACH t IN ARRAY ARRAY['endpoints','events','feed','drafts','versions','runs','effects','audit','commands','purges','lookup','app_sessions','app_totp_steps']
  LOOP
  EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
  EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
@@ -73,19 +84,27 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO switchyard;
 GRANT SELECT,INSERT,UPDATE,DELETE ON endpoints,events,drafts,feed,runs,commands,effects,lookup,purges TO switchyard;
 GRANT SELECT,INSERT ON versions,audit TO switchyard;
+REVOKE ALL ON lookup,app_sessions,app_totp_steps FROM PUBLIC;
+GRANT SELECT,INSERT,DELETE ON app_sessions TO switchyard;
+GRANT SELECT,INSERT,UPDATE ON app_totp_steps TO switchyard;
 
 -- A volatile, invoker-rights function runs in one implicit transaction. The
 -- workspace setting is local to that transaction, even when the pool reuses a socket.
-CREATE OR REPLACE FUNCTION identify_hook(p_route text)
+DROP FUNCTION IF EXISTS identify_hook(text);
+-- At the unauthenticated boundary, probe only the configured workspaces. No
+-- unrestricted lookup privilege, SECURITY DEFINER or global directory scan.
+CREATE OR REPLACE FUNCTION identify_route(p_route text,p_candidates text[],p_profile text)
 RETURNS TABLE (space text,id uuid,key_alias text,capture text)
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 DECLARE s text;
 BEGIN
- SELECT l.space INTO s FROM lookup l WHERE hash=p_route;
- IF s IS NULL THEN RETURN; END IF;
- PERFORM set_config('app.space',s,true);
- RETURN QUERY SELECT e.space,e.id,e.key_alias,e.capture FROM endpoints e
- WHERE e.route=p_route AND e.profile='standard-v1' AND e.active AND e.expires_at>clock_timestamp();
+ FOREACH s IN ARRAY p_candidates LOOP
+  PERFORM set_config('app.space',s,true);
+  RETURN QUERY SELECT e.space,e.id,e.key_alias,e.capture
+    FROM endpoints e JOIN lookup l ON l.hash=e.route AND l.space=e.space
+    WHERE l.hash=p_route AND e.profile=p_profile AND e.active AND e.expires_at>clock_timestamp();
+  IF FOUND THEN RETURN; END IF;
+ END LOOP;
 END $$;
 
 CREATE OR REPLACE FUNCTION record_hook(
@@ -126,8 +145,8 @@ BEGIN
  INSERT INTO feed(space,endpoint_id,seq,event_id,kind) VALUES(p_space,ep.id,ep.seq+1,receipt,CASE WHEN duplicate THEN 'duplicate' ELSE 'receipt' END);
  RETURN NEXT;
 END $$;
-REVOKE EXECUTE ON FUNCTION identify_hook(text),record_hook(text,text,uuid,text,text,int,text,text,text,text,text,text,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION identify_hook(text),record_hook(text,text,uuid,text,text,int,text,text,text,text,text,text,uuid) TO switchyard;
+REVOKE EXECUTE ON FUNCTION identify_route(text,text[],text),record_hook(text,text,uuid,text,text,int,text,text,text,text,text,text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION identify_route(text,text[],text),record_hook(text,text,uuid,text,text,int,text,text,text,text,text,text,uuid) TO switchyard;
 
 -- Never keep the endpoint lock across a network call. The worker presents the
 -- lease generation at both the authorization and the completion checkpoint.
@@ -176,3 +195,28 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION prepare_notice(text,uuid,uuid,int,text,text),finish_step(text,uuid,uuid,int,text,text,text,float8,jsonb,int,int,text,boolean,text,text,boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION prepare_notice(text,uuid,uuid,int,text,text),finish_step(text,uuid,uuid,int,text,text,text,float8,jsonb,int,int,text,boolean,text,text,boolean) TO switchyard;
+
+-- One round trip per claim. Keep lease acquisition, generation increment and
+-- snapshot of the immutable workflow in the same scoped database statement.
+CREATE OR REPLACE FUNCTION claim_run(p_candidates text[])
+RETURNS TABLE(job runs,projection text,received_at timestamptz,endpoint_id uuid,plan jsonb,policy text)
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
+DECLARE s text;
+BEGIN
+ FOREACH s IN ARRAY p_candidates LOOP
+  PERFORM set_config('app.space',s,true);
+  RETURN QUERY WITH candidate AS (
+   SELECT r.run_id FROM runs r JOIN events e ON r.event_id=e.id JOIN endpoints ep ON e.endpoint_id=ep.id
+   WHERE r.state IN ('ready','retry_wait','running') AND (r.state!='running' OR r.lease_until<now())
+    AND r.available_at<=now() AND ep.active AND ep.expires_at>now() AND NOT e.erased AND NOT r.dry_run
+   ORDER BY r.available_at,r.run_id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
+  )
+  UPDATE runs r SET generation=r.generation+1,state='running',lease_until=now()+interval '30 seconds'
+   FROM candidate c,events e,versions v
+   WHERE r.run_id=c.run_id AND r.event_id=e.id AND v.version_id=r.version_id
+   RETURNING r,e.projection,e.received_at,e.endpoint_id,v.plan,v.policy;
+  IF FOUND THEN RETURN; END IF;
+ END LOOP;
+END $$;
+REVOKE EXECUTE ON FUNCTION claim_run(text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION claim_run(text[]) TO switchyard;
