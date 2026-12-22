@@ -114,7 +114,6 @@ export async function prepareHosted() {
     writeSecret('private.json', cfg)
     await db.query('UPDATE hosted_private SET payload=$1::jsonb, setup_open=false WHERE id=1', [JSON.stringify(cfg)])
     if (!/^[a-zA-Z0-9_-]{40,60}$/.test(cfg.appDatabase)) throw Error('Invalid DB password format')
-    const role = (await db.query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0]
     let appUrl = ownerUrl
     const needsSchema = !(await hasTable(db, 'endpoints'))
     const needsSessions = !(await hasTable(db, 'console_sessions'))
@@ -130,8 +129,8 @@ export async function prepareHosted() {
       rewritten.username = 'switchyard'
       rewritten.password = cfg.appDatabase
       appUrl = rewritten.toString().replace(/^postgresql:/, 'postgres:')
-    } catch (e: any) {
-      if (role?.rolsuper || role?.rolbypassrls) throw e
+    } catch {
+      // Managed Postgres often rejects CREATE ROLE, including for its owner login.
       const me = (await db.query('SELECT current_user AS name')).rows[0].name
       if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(me)) throw Error('Unsupported database role name')
       if (needsSchema) await db.query(schemaSql.replaceAll(' TO switchyard', ' TO ' + me))

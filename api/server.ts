@@ -21,7 +21,14 @@ function bootReason(error: unknown) {
   if (message.includes('password authentication failed') || message.includes('authentication failed'))
     return 'database_auth_failed'
   if (message.includes('unsafe_database_role')) return 'unsafe_database_role'
+  if (message.includes('syntax error') || message.includes('unterminated')) return 'schema_sql_invalid'
   return 'boot_failed'
+}
+
+function bootDetail(error: unknown) {
+  const code =
+    error && typeof error === 'object' && 'code' in error ? String((error as { code?: string }).code || '') : ''
+  return /^[A-Z0-9_]{1,32}$/.test(code) ? { pg: code } : {}
 }
 
 function appPromise() {
@@ -50,7 +57,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (!res.headersSent) {
       res.statusCode = 503
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e) }))
+      res.end(JSON.stringify({ code: 'unavailable', reason: bootReason(e), ...bootDetail(e) }))
     }
   }
 }

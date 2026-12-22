@@ -144,6 +144,7 @@ class Pilot {
       database_connect_failed: 'The hosted app could not reach its Postgres database.',
       database_auth_failed: 'The hosted app could not authenticate to Postgres.',
       schema_not_bundled: 'The hosted deploy is missing database schema files. Republish from the latest main branch.',
+      schema_sql_invalid: 'The hosted database schema failed to apply. Republish from the latest main branch.',
       contracts_not_bundled: 'The hosted deploy is missing workflow contract files. Republish from the latest main branch.',
       boot_failed: 'The console failed to start on the host.',
     }
